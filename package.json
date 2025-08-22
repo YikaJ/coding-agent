@@ -2,12 +2,17 @@
   "name": "@tencent/ssv-fe-mcp-servers",
   "version": "1.0.2",
   "description": "SSV 前端 Coding MCP 服务",
-  "main": "src/index.ts",
+  "main": "dist/index.cjs",
   "bin": {
     "ssv-fe-mcp-servers": "bin/ssv-fe-mcp-servers.cjs"
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsup",
     "start": "tsx src/index.ts",
+    "start:dist": "node dist/index.cjs",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "echo \"Error: no test specified\" && exit 1"
@@ -18,12 +23,12 @@
   "type": "module",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.3",
-    "tsx": "^4.20.4",
     "cheerio": "^1.1.2",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "node-fetch": "^3.3.2",
     "robots-parser": "^3.0.1",
+    "tsx": "^4.20.4",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -31,6 +36,7 @@
     "@types/express": "^5.0.3",
     "@types/node": "^24.3.0",
     "rimraf": "^6.0.1",
+    "tsup": "^8.5.0",
     "typescript": "^5.9.2"
   }
 }

@@ -2,11 +2,12 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerTools } from './tools/index.js';
 import { registerPrompts } from './prompts/index.js';
+import pkg from '../package.json' with { type: 'json' };
 
 const createServer = () => {
   const server = new McpServer({
     name: 'SSV-FE-MCP-SERVERS',
-    version: '1.0.0',
+    version: pkg.version as string,
   }, { capabilities: { logging: {} } });
 
   registerTools(server);
@@ -27,5 +28,4 @@ async function main() {
   });
 }
 
-// eslint-disable-next-line @typescript-eslint/no-floating-promises
 main();
