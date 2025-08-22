@@ -1,13 +1,14 @@
 {
   "name": "@tencent/ssv-fe-mcp-servers",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "SSV 前端 Coding MCP 服务",
   "main": "dist/index.cjs",
   "bin": {
-    "ssv-fe-mcp-servers": "dist/index.cjs"
+    "ssv-fe-mcp-servers": "bin/ssv-fe-mcp-servers.cjs"
   },
   "files": [
-    "dist"
+    "dist",
+    "bin"
   ],
   "scripts": {
     "build": "tsup",
