@@ -1,9 +1,10 @@
-import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import Painter from './painter.js'
+import Xhh from './xhh.js'
 
 const prompts = [
-    Painter
+    Painter,
+    Xhh,
 ];
 
 export const registerPrompts = (server: McpServer) => {
