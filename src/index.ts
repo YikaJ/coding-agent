@@ -1,98 +1,31 @@
-import express, { Request, Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-
-import cors from 'cors';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerTools } from './tools/index.js';
 import { registerPrompts } from './prompts/index.js';
 
-const getServer = () => {
-  // Create an MCP server with implementation details
+const createServer = () => {
   const server = new McpServer({
-    name: 'stateless-streamable-http-server',
+    name: 'SSV-FE-MCP-SERVERS',
     version: '1.0.0',
   }, { capabilities: { logging: {} } });
 
-  // Register all tools and prompts
   registerTools(server);
   registerPrompts(server);
   return server;
 }
 
-const app = express();
-app.use(express.json());
+async function main() {
+  const server = createServer();
+  const transport = new StdioServerTransport();
 
-// Configure CORS to expose Mcp-Session-Id header for browser-based clients
-app.use(cors({
-  origin: '*', // Allow all origins - adjust as needed for production
-  exposedHeaders: ['Mcp-Session-Id']
-}));
+  await server.connect(transport);
+  console.log('SSV-FE-MCP-SERVERS started');
+  process.on('SIGINT', async () => {
+    await transport.close();
+    await server.close();
+    process.exit(0);
+  });
+}
 
-app.post('/mcp', async (req: Request, res: Response) => {
-  const server = getServer();
-  try {
-    const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-    });
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
-    res.on('close', () => {
-      console.log('Request closed');
-      transport.close();
-      server.close();
-    });
-  } catch (error) {
-    console.error('Error handling MCP request:', error);
-    if (!res.headersSent) {
-      res.status(500).json({
-        jsonrpc: '2.0',
-        error: {
-          code: -32603,
-          message: 'Internal server error',
-        },
-        id: null,
-      });
-    }
-  }
-});
-
-app.get('/mcp', async (req: Request, res: Response) => {
-  console.log('Received GET MCP request');
-  res.writeHead(405).end(JSON.stringify({
-    jsonrpc: "2.0",
-    error: {
-      code: -32000,
-      message: "Method not allowed."
-    },
-    id: null
-  }));
-});
-
-app.delete('/mcp', async (req: Request, res: Response) => {
-  console.log('Received DELETE MCP request');
-  res.writeHead(405).end(JSON.stringify({
-    jsonrpc: "2.0",
-    error: {
-      code: -32000,
-      message: "Method not allowed."
-    },
-    id: null
-  }));
-});
-
-
-// Start the server
-const PORT = 3000;
-app.listen(PORT, (error) => {
-  if (error) {
-    console.error('Failed to start server:', error);
-    process.exit(1);
-  }
-  console.log(`MCP Stateless Streamable HTTP Server listening on port ${PORT}`);
-});
-
-// Handle server shutdown
-process.on('SIGINT', async () => {
-  console.log('Shutting down server...');
-  process.exit(0);
-});
+// eslint-disable-next-line @typescript-eslint/no-floating-promises
+main();
