@@ -27,7 +27,7 @@ export default (server: McpServer) => {
             const results: string[] = [];
             
             for (const file of files) {
-                if (file.endsWith('.mdc')) {
+                if (file.endsWith('.mdc') && !file.startsWith('_')) {
                     const sourcePath = path.join(sourceDir, file);
                     const targetPath = path.join(targetDir, file);
                     
