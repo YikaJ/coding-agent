@@ -1,0 +1,17 @@
+---
+alwaysApply: true
+---
+# SubAgent
+
+ALWAYS spawn subagents by running \`cursor-agent -p [task] --output-format=text --force --model [model]\` in the terminal. 
+
+建议：对任务拆解后，可以考虑并发执行的模式。先为多个并行且相互独立的任务分别生成 subagent，然后再将这些 subagent 的结果进行汇总结果。
+
+返回内容：每一个 subagent 都需要返回一个关于它自己执行结果的 summary 汇总。
+
+参数：
+task: 本次 subAgent 需要独立执行的任务内容。
+model:
+- \`--model gpt-5\` ，适用于推理，调研，任务规划等。
+- \`--model sonnet-4\` ，适用于代码相关工作，例如阅读代码和代码实现。
+- \`--model auto\`，其他则可以使用 Auto 模型。
