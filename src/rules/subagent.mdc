@@ -3,15 +3,151 @@ alwaysApply: true
 ---
 # SubAgent
 
-ALWAYS spawn subagents by running \`cursor-agent -p [task] --output-format=text --force --model [model]\` in the terminal. 
+如果你有明确的任务清单后，请考虑使用 SubAgent 来执行任务，可节省上下文 Context。
 
-建议：对任务拆解后，可以考虑并发执行的模式。先为多个并行且相互独立的任务分别生成 subagent，然后再将这些 subagent 的结果进行汇总结果。
+## 使用流程
+请按以下步骤，Step by step 执行。
+1. 主 Agent 拆解任务，形成可执行的子任务清单。
+2. 判断任务类型：属于关联任务还是独立任务。
+3. 如果是关联任务，使用 subagent 串行执行，确保上一个任务完成后再进行下一个。
+   - 串行示例：
+```sh
+for task in "任务A" "任务B" "任务C"; do
+  cursor-agent -p "$task" --output-format=text --force --model [model]
+done
+```
+4. 如果是独立任务，使用 subagent 并发执行以提升整体效率。
+   - 并发示例：
+```sh
+echo '["任务A","任务B","任务C"]' | jq -r '.[]' | xargs -P 3 -I {} cursor-agent -p "{}" --output-format=text --force --model [model]
+```
+5. 主 Agent 汇总各 subagent 的输出（summary/结果），合并为下一步的输入并继续推进。
 
-返回内容：每一个 subagent 都需要返回一个关于它自己执行结果的 summary 汇总。
+## 常见任务示例
 
-参数：
+### 串行任务（典型场景）
+- 读取 Apifox MCP 的接口定义（接口名、路径、方法、请求/响应 schema）
+- 搜索 `services/*.js` 是否已有该接口；存在则直接使用，不存在则创建（统一经由 `utils/request.js` 封装）
+- 在页面调用接口：准备请求参数、调用服务、处理返回体并绑定到页面 `data`/`computed`，补充 loading/错误处理
+
+示例命令：
+```sh
+for task in \
+  "读取 Apifox MCP 接口定义（接口名/路径/方法/请求体/响应体）" \
+  "搜索 services/*.js 是否已有接口；存在则复用，不存在则创建接口服务（封装 utils/request.js 并导出）" \
+  "在目标页面集成接口：准备入参，调用服务并将响应绑定到 data/computed，补充 loading/错误处理"; do
+  cursor-agent -p "$task" --output-format=text --force --model [model]
+done
+```
+
+### 并发任务（典型场景）
+- 多模块并行开发：组件 A/B/C 各自实现
+- 文档/样式类工作：多页面样式修复、README/注释补全
+- 多端评审或对比：iOS/Android/Web 同步评审
+
+示例命令：
+```sh
+echo '["组件A实现","组件B实现","组件C实现"]' | jq -r '.[]' | xargs -P 3 -I {} cursor-agent -p "{}" --output-format=text --force --model [model]
+```
+
+## 串行执行（默认）
+```sh
+cursor-agent -p [task] --output-format=text --force --model [model]
+```
+
+## 并发执行（推荐用于独立任务）
+当有多个相互独立的子任务时，使用 xargs 实现并发：
+
+```sh
+# 使用 JSON 数组格式，最安全可靠的任务分隔方案
+echo '["task1", "task2", "task3"]' | jq -r '.[]' | xargs -P 3 -I {} cursor-agent -p "{}" --output-format=text --force --model [model]
+```
+
+
+## 使用建议
+1. **串行执行**：适用于任务之间有依赖关系，或需要按顺序执行的场景
+2. **并发执行**：适用于多个相互独立的子任务，可以显著提升执行效率
+3. **并发数量**：建议控制在 3-5 个，避免系统资源过载
+4. **结果汇总**：每个 subagent 都需要返回执行结果的 summary，便于后续汇总
+5. **资源监控**：注意监控并发过程中的系统资源消耗
+
+## 参数说明
 task: 本次 subAgent 需要独立执行的任务内容。
 model:
-- \`--model gpt-5\` ，适用于推理，调研，任务规划等。
-- \`--model sonnet-4\` ，适用于代码相关工作，例如阅读代码和代码实现。
-- \`--model auto\`，其他则可以使用 Auto 模型。
+- `--model gpt-5` ，适用于推理，调研，任务规划等。
+- `--model sonnet-4` ，适用于代码相关工作，例如阅读代码和代码实现。
+- `--model auto`，其他则可以使用 Auto 模型。# SubAgent
+
+ALWAYS spawn subagents by running flowing command in the terminal. 
+
+## 使用流程
+请按以下步骤，Step by step 执行。
+1. 主 Agent 拆解任务，形成可执行的子任务清单。
+2. 判断任务类型：属于关联任务还是独立任务。
+3. 如果是关联任务，使用 subagent 串行执行，确保上一个任务完成后再进行下一个。
+   - 串行示例：
+```sh
+for task in "任务A" "任务B" "任务C"; do
+  cursor-agent -p "$task" --output-format=text --force --model [model]
+done
+```
+4. 如果是独立任务，使用 subagent 并发执行以提升整体效率。
+   - 并发示例：
+```sh
+echo '["任务A","任务B","任务C"]' | jq -r '.[]' | xargs -P 3 -I {} cursor-agent -p "{}" --output-format=text --force --model [model]
+```
+5. 主 Agent 汇总各 subagent 的输出（summary/结果），合并为下一步的输入并继续推进。
+
+## 常见任务示例
+
+### 串行任务（典型场景）
+- 读取 Apifox MCP 的接口定义（接口名、路径、方法、请求/响应 schema）
+- 搜索 `services/*.js` 是否已有该接口；存在则直接使用，不存在则创建（统一经由 `utils/request.js` 封装）
+- 在页面调用接口：准备请求参数、调用服务、处理返回体并绑定到页面 `data`/`computed`，补充 loading/错误处理
+
+示例命令：
+```sh
+for task in \
+  "读取 Apifox MCP 接口定义（接口名/路径/方法/请求体/响应体）" \
+  "搜索 services/*.js 是否已有接口；存在则复用，不存在则创建接口服务（封装 utils/request.js 并导出）" \
+  "在目标页面集成接口：准备入参，调用服务并将响应绑定到 data/computed，补充 loading/错误处理"; do
+  cursor-agent -p "$task" --output-format=text --force --model [model]
+done
+```
+
+### 并发任务（典型场景）
+- 多模块并行开发：组件 A/B/C 各自实现
+- 文档/样式类工作：多页面样式修复、README/注释补全
+- 多端评审或对比：iOS/Android/Web 同步评审
+
+示例命令：
+```sh
+echo '["组件A实现","组件B实现","组件C实现"]' | jq -r '.[]' | xargs -P 3 -I {} cursor-agent -p "{}" --output-format=text --force --model [model]
+```
+
+## 串行执行（默认）
+```sh
+cursor-agent -p [task] --output-format=text --force --model [model]
+```
+
+## 并发执行（推荐用于独立任务）
+当有多个相互独立的子任务时，使用 xargs 实现并发：
+
+```sh
+# 使用 JSON 数组格式，最安全可靠的任务分隔方案
+echo '["task1", "task2", "task3"]' | jq -r '.[]' | xargs -P 3 -I {} cursor-agent -p "{}" --output-format=text --force --model [model]
+```
+
+
+## 使用建议
+1. **串行执行**：适用于任务之间有依赖关系，或需要按顺序执行的场景
+2. **并发执行**：适用于多个相互独立的子任务，可以显著提升执行效率
+3. **并发数量**：建议控制在 3-5 个，避免系统资源过载
+4. **结果汇总**：每个 subagent 都需要返回执行结果的 summary，便于后续汇总
+
+## 参数说明
+task: 本次 subAgent 需要独立执行的任务内容。
+model:
+- `--model gpt-5` ，适用于推理，调研，任务规划等。
+- `--model sonnet-4` ，适用于代码相关工作，例如阅读代码和代码实现。
+- `--model auto`，其他则可以使用 Auto 模型。
