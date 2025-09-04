@@ -1,12 +1,41 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import z from "zod";
+import { 
+    StateManager, 
+    BoxLogger, 
+    ZodValidator, 
+    ZodSchemas,
+    StatefulResponseBuilder
+} from "./base/index.js";
+
+// Spec工具的Zod Schema - 简洁的声明式验证
+const specSchema = z.object({
+    phase: ZodSchemas.enumWithMessage(['requirements', 'design', 'tasks'] as const, 'phase'),
+    featureName: ZodSchemas.kebabCase(),
+    initialIdea: z.string().optional(),
+    overwrite: z.boolean().optional(),
+    requirementsApproved: z.boolean().optional(),
+    notes: z.string().optional(),
+    designApproved: z.boolean().optional(),
+    focusArea: z.string().optional()
+});
+
+type SpecInput = z.infer<typeof specSchema>;
 
 class SpecWorkflowServer {
+    private stateManager: StateManager;
+    private logger: BoxLogger;
+    private validator: ZodValidator<SpecInput>;
+    private responseBuilder: StatefulResponseBuilder;
     private readonly rules: string;
-    private disableSpecLogging: boolean;
 
     constructor() {
+        this.stateManager = new StateManager({ totalSteps: 3 });
+        this.logger = new BoxLogger('DISABLE_SPEC_LOGGING');
+        this.validator = new ZodValidator(specSchema); // 🎉 只需一行！
+        this.responseBuilder = new StatefulResponseBuilder(() => this.stateManager.snapshot());
+        
         // 摘要化 _spec.mdc 核心规则，供工具描述与返回使用
         this.rules = `
 本工具集用于将功能想法依次转化为：EARS 需求文档（requirements.md）→ 设计文档（design.md）→ 实施任务清单（tasks.md）。
@@ -19,79 +48,65 @@ class SpecWorkflowServer {
 2) 设计文档：在用户批准需求后生成/更新 design.md。覆盖 Overview、User Flow、Architecture、Components、Data Models、API、Error Handling、Styling 等。
 3) 任务清单：在用户批准设计后生成/更新 tasks.md。以可执行的代码任务清单（分级编号复选框）呈现，逐步、可落地且覆盖所有需求与设计点。
 `;
-        this.disableSpecLogging = (process.env.DISABLE_SPEC_LOGGING || "").toLowerCase() === "true";
     }
 
     public getRulesSummary(): string {
         return this.rules;
     }
 
-    private isKebabCase(name: string): boolean {
-        return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
-    }
-
-    private formatBox(headerLabel: string, title: string, body: string): string {
-        const header = `${headerLabel} ${title}`;
-        const width = Math.max(header.length, ...body.split("\n").map(l => l.length)) + 4;
-        const border = "─".repeat(width);
-        const lines = body.split("\n").map(l => `│ ${l.padEnd(width - 2)} │`).join("\n");
-        return `\n┌${border}┐\n│ ${header.padEnd(width - 2)} │\n├${border}┤\n${lines}\n└${border}┘`;
-    }
-
     public validateAndBuildPayload(params: Record<string, unknown>): { payload: Record<string, unknown> } {
-        const phase = params.phase as string;
-        const featureName = (params.featureName as string) || "";
-
-        if (!phase || !["requirements", "design", "tasks"].includes(phase)) {
-            throw new Error("invalid phase: must be one of requirements|design|tasks");
-        }
-        if (!featureName) {
-            const err: any = new Error("featureName is required");
-            (err as any).field = "featureName";
-            throw err;
-        }
-        if (!this.isKebabCase(featureName)) {
-            const err: any = new Error("featureName must be kebab-case (e.g., user-auth)");
-            (err as any).field = "featureName";
-            throw err;
+        // 输入验证
+        const validation = this.validator.validate(params);
+        if (!validation.isValid) {
+            this.stateManager.markError(validation.error || 'Invalid input');
+            throw new Error(validation.error || 'Invalid input');
         }
 
-        if (phase === "requirements") {
-            const initialIdea = (params.initialIdea as string) || "";
-            const overwrite = (params.overwrite as boolean) ?? false;
+        const input = validation.data!;
+        
+        // 更新状态
+        this.stateManager.updateContext({ 
+            currentPhase: input.phase,
+            featureName: input.featureName,
+            phase: input.phase,
+            processingTime: new Date().toISOString()
+        });
+
+        if (input.phase === "requirements") {
+            this.stateManager.update({ stepIndex: 1 });
+            
+            const initialIdea = input.initialIdea || "";
+            const overwrite = input.overwrite ?? false;
             if (!initialIdea.trim()) {
                 const err: any = new Error("initialIdea is required for requirements phase");
                 (err as any).field = "initialIdea";
                 throw err;
             }
+            
+            // 更新上下文
+            this.stateManager.updateContext({ 
+                initialIdea,
+                overwrite
+            });
+            
             return {
                 payload: {
-                    step: "requirements",
-                    featureName,
-                    targetFile: `.ssv/specs/${featureName}/requirements.md`,
+                    ok: true,
+                    step: this.stateManager.getState().stepIndex,
+                    nextStepNeeded: true,
+                    stepName: "requirements",
+                    featureName: input.featureName,
+                    targetFile: `.ssv/specs/${input.featureName}/requirements.md`,
                     overwrite,
-                    receivedIdeaPreview: initialIdea.slice(0, 200),
-                    rulesSummary: this.getRulesSummary(),
-                    nextActionHint: "请根据 execute 指令创建 requirements.md 文件，然后征求用户确认是否进入设计阶段",
+                    nextActionHint: "创建/更新 requirements.md 并征求是否进入设计阶段",
                     execute: {
                         action: "create_or_update",
                         files: [
                             {
                                 name: "requirements.md",
-                                path: `.ssv/specs/${featureName}/requirements.md`
+                                path: `.ssv/specs/${input.featureName}/requirements.md`
                             }
                         ]
-                    },
-                    mustUseTools: [
-                        {
-                            name: "userInput",
-                            reason: "每次更新后征求用户确认是否进入设计阶段"
-                        }
-                    ],
-                    approval: {
-                        required: true,
-                        prompt: "这些需求看起来可以吗？如果可以，我们就可以进入方案设计阶段。",
-                        acceptExamples: ["是", "OK", "看起来不错"]
                     },
                     constraints: [
                         "全程中文沟通；不要暴露工作流步骤",
@@ -140,45 +155,43 @@ ${initialIdea}
                     navigation: {
                         onReject: "留在需求阶段并修订 requirements.md",
                         onAccept: "进入设计阶段"
-                    }
+                    },
+                    stateSnapshot: this.stateManager.snapshot(),
+                    rulesApplied: ["phase:requirements", "output:instructions"]
                 }
             };
         }
 
-        if (phase === "design") {
-            const requirementsApproved = Boolean(params.requirementsApproved);
-            const notes = (params.notes as string) || "";
+        if (input.phase === "design") {
+            this.stateManager.update({ stepIndex: 2 });
+            
+            const requirementsApproved = Boolean(input.requirementsApproved);
+            const notes = input.notes || "";
+            
+            // 更新上下文
+            this.stateManager.updateContext({ 
+                requirementsApproved,
+                notes
+            });
+            
             return {
                 payload: {
-                    step: "design",
-                    featureName,
-                    targetFile: `.ssv/specs/${featureName}/design.md`,
+                    ok: true,
+                    step: this.stateManager.getState().stepIndex,
+                    nextStepNeeded: true,
+                    stepName: "design",
+                    featureName: input.featureName,
+                    targetFile: `.ssv/specs/${input.featureName}/design.md`,
                     requirementsApproved,
-                    notesPreview: notes.slice(0, 200),
-                    rulesSummary: this.getRulesSummary(),
-                    nextActionHint: requirementsApproved
-                        ? "请根据 execute 指令创建 design.md 文件，然后征求用户确认是否进入实施计划阶段"
-                        : "需求未获批，不应进入设计阶段；请先完成需求批准",
+                    nextActionHint: requirementsApproved ? "创建/更新 design.md 并征求是否进入实施阶段" : "需求未获批，勿进入设计阶段",
                     execute: {
                         action: "create_or_update",
                         files: [
                             {
                                 name: "design.md",
-                                path: `.ssv/specs/${featureName}/design.md`
+                                path: `.ssv/specs/${input.featureName}/design.md`
                             }
                         ]
-                    },
-                    mustUseTools: [
-                        {
-                            name: "userInput",
-                            reason: "每次更新后征求用户确认是否进入实施计划阶段（reason=spec-design-review）"
-                        }
-                    ],
-                    approval: {
-                        required: true,
-                        prompt: "设计文档看起来可以吗？如果可以，我们就可以进入实施计划阶段。",
-                        acceptExamples: ["好", "OK", "还不错"],
-                        reason: "spec-design-review"
                     },
                     constraints: [
                         "若 design.md 不存在必须创建",
@@ -192,7 +205,7 @@ ${initialIdea}
 
 ## Overview
 
-${featureName} 功能的技术设计方案。
+${input.featureName} 功能的技术设计方案。
 
 ## UI Structure & User Flow
 
@@ -299,44 +312,44 @@ ${notes || "无补充说明"}
                     navigation: {
                         onReject: "留在设计阶段并修订 design.md；如发现需求缺口则返回需求阶段",
                         onAccept: "进入实施计划阶段"
-                    }
+                    },
+                    stateSnapshot: this.stateManager.snapshot(),
+                    rulesApplied: ["phase:design", "output:instructions"]
                 }
             };
         }
 
         // tasks
-        const designApproved = Boolean(params.designApproved);
-        const focusArea = (params.focusArea as string) || "";
+        this.stateManager.update({ stepIndex: 3 });
+        
+        const designApproved = Boolean(input.designApproved);
+        const focusArea = input.focusArea || "";
+        
+        // 更新上下文
+        this.stateManager.updateContext({ 
+            designApproved,
+            focusArea
+        });
+        
         return {
             payload: {
-                step: "tasks",
-                featureName,
-                targetFile: `.ssv/specs/${featureName}/tasks.md`,
+                ok: true,
+                step: this.stateManager.getState().stepIndex,
+                nextStepNeeded: false,
+                stepName: "tasks",
+                featureName: input.featureName,
+                targetFile: `.ssv/specs/${input.featureName}/tasks.md`,
                 designApproved,
                 focusArea,
-                rulesSummary: this.getRulesSummary(),
-                nextActionHint: designApproved
-                    ? "请根据 execute 指令创建 tasks.md 文件，然后征求用户确认任务清单"
-                    : "设计未获批，不应进入任务清单阶段；请先完成设计批准",
+                nextActionHint: designApproved ? "创建/更新 tasks.md 并征求确认" : "设计未获批，勿进入任务阶段",
                 execute: {
                     action: "create_or_update",
                     files: [
                         {
                             name: "tasks.md",
-                            path: `.ssv/specs/${featureName}/tasks.md`
+                            path: `.ssv/specs/${input.featureName}/tasks.md`
                         }
                     ]
-                },
-                mustUseTools: [
-                    {
-                        name: "userInput",
-                        reason: "每次更新后征求用户确认任务清单"
-                    }
-                ],
-                approval: {
-                    required: true,
-                    prompt: "任务清单列表看起来可以吗？",
-                    acceptExamples: ["好", "OK", "还不错"]
                 },
                 constraints: [
                     "若 tasks.md 不存在必须创建；如用户反馈需要改设计或补需求需回退",
@@ -404,16 +417,15 @@ ${notes || "无补充说明"}
                 navigation: {
                     onReject: "留在任务阶段并修订 tasks.md；如需要则回退到设计或需求阶段",
                     onAccept: "流程结束，提示用户可在 tasks.md 中开始执行任务"
-                }
+                },
+                stateSnapshot: this.stateManager.snapshot(),
+                rulesApplied: ["phase:tasks", "output:instructions"]
             }
         };
     }
 
     public logPayload(title: string, obj: Record<string, unknown>) {
-        if (this.disableSpecLogging) return;
-        const body = JSON.stringify(obj, null, 2);
-        const box = this.formatBox("📄 Spec", title, body);
-        console.error(box);
+        this.logger.log(title, obj);
     }
 
 }
@@ -462,7 +474,11 @@ ${specServer.getRulesSummary()}
         async (params): Promise<CallToolResult> => {
             try {
                 const { payload } = specServer.validateAndBuildPayload(params as Record<string, unknown>);
-                specServer.logPayload(String(payload.step), payload);
+                specServer.logPayload(String(payload.stepName || payload.step), payload);
+                
+                // 标记完成状态
+                (specServer as any).stateManager.markCompleted();
+                
                 return {
                     content: [
                         {
@@ -474,24 +490,21 @@ ${specServer.getRulesSummary()}
             } catch (error) {
                 const errMsg = error instanceof Error ? error.message : String(error);
                 const field = (error as any)?.field as string | undefined;
+                
+                // 更新错误状态
+                (specServer as any).stateManager.markError(errMsg);
+                
                 const failure = {
+                    ok: false,
                     error: errMsg,
                     status: "failed",
+                    stateSnapshot: (specServer as any).stateManager.snapshot(),
                     ...(field ? { field } : {})
                 } as Record<string, unknown>;
-                if (!specServer["disableSpecLogging"]) {
-                    const box = (specServer as any)["formatBox"]?.("❌ Spec Error", "validation", JSON.stringify(failure, null, 2));
-                    if (box) console.error(box);
-                }
-                return {
-                    content: [
-                        {
-                            type: "text",
-                            text: JSON.stringify(failure, null, 2)
-                        }
-                    ],
-                    isError: true
-                } as unknown as CallToolResult;
+                
+                (specServer as any).logger.error("Spec Error", failure);
+                
+                return (specServer as any).responseBuilder.buildErrorResponse(errMsg, failure);
             }
         }
     );

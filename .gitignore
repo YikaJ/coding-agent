@@ -8,5 +8,5 @@ yarn-error.log
 .npmrc
 dist/
 
-.cursor/
+.cursor/mcp.json
 # End Generation Here

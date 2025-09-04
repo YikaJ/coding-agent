@@ -1,85 +1,48 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import z from "zod";
+import { 
+    ThoughtLogger, 
+    ZodValidator, 
+    JsonResponseBuilder
+} from "./base/index.js";
 
-interface ThoughtData {
-    thought: string;
-    thoughtNumber: number;
-    totalThoughts: number;
-    isRevision?: boolean;
-    revisesThought?: number;
-    branchFromThought?: number;
-    branchId?: string;
-    needsMoreThoughts?: boolean;
-    nextThoughtNeeded: boolean;
-}
+// 思考数据的Zod Schema - 简洁的声明式验证
+const thoughtSchema = z.object({
+    thought: z.string(),
+    thoughtNumber: z.number().int().min(1),
+    totalThoughts: z.number().int().min(1),
+    nextThoughtNeeded: z.boolean(),
+    isRevision: z.boolean().optional(),
+    revisesThought: z.number().int().min(1).optional(),
+    branchFromThought: z.number().int().min(1).optional(),
+    branchId: z.string().optional(),
+    needsMoreThoughts: z.boolean().optional()
+});
+
+type ThoughtData = z.infer<typeof thoughtSchema>;
 
 class SequentialThinkingServer {
     private thoughtHistory: ThoughtData[] = [];
     private branches: Record<string, ThoughtData[]> = {};
-    private disableThoughtLogging: boolean;
+    private logger: ThoughtLogger;
+    private validator: ZodValidator<ThoughtData>;
+    private responseBuilder: JsonResponseBuilder;
 
     constructor() {
-        this.disableThoughtLogging = (process.env.DISABLE_THOUGHT_LOGGING || "").toLowerCase() === "true";
-    }
-
-    private validateThoughtData(input: unknown): ThoughtData {
-        const data = input as Record<string, unknown>;
-
-        if (!data.thought || typeof data.thought !== 'string') {
-            throw new Error('Invalid thought: must be a string');
-        }
-        if (!data.thoughtNumber || typeof data.thoughtNumber !== 'number') {
-            throw new Error('Invalid thoughtNumber: must be a number');
-        }
-        if (!data.totalThoughts || typeof data.totalThoughts !== 'number') {
-            throw new Error('Invalid totalThoughts: must be a number');
-        }
-        if (typeof data.nextThoughtNeeded !== 'boolean') {
-            throw new Error('Invalid nextThoughtNeeded: must be a boolean');
-        }
-
-        return {
-            thought: data.thought as string,
-            thoughtNumber: data.thoughtNumber as number,
-            totalThoughts: data.totalThoughts as number,
-            nextThoughtNeeded: data.nextThoughtNeeded as boolean,
-            isRevision: data.isRevision as boolean | undefined,
-            revisesThought: data.revisesThought as number | undefined,
-            branchFromThought: data.branchFromThought as number | undefined,
-            branchId: data.branchId as string | undefined,
-            needsMoreThoughts: data.needsMoreThoughts as boolean | undefined,
-        };
-    }
-
-    private formatThought(thoughtData: ThoughtData): string {
-        const { thoughtNumber, totalThoughts, thought, isRevision, revisesThought, branchFromThought, branchId } = thoughtData;
-
-        let prefix = '';
-        let context = '';
-
-        if (isRevision) {
-            prefix = '🔄 Revision';
-            context = ` (revising thought ${revisesThought})`;
-        } else if (branchFromThought) {
-            prefix = '🌿 Branch';
-            context = ` (from thought ${branchFromThought}, ID: ${branchId})`;
-        } else {
-            prefix = '💭 Thought';
-            context = '';
-        }
-
-        const header = `${prefix} ${thoughtNumber}/${totalThoughts}${context}`;
-        const borderLen = Math.max(header.length, thought.length) + 4;
-        const border = '─'.repeat(borderLen);
-        const paddedThought = thought.padEnd(borderLen - 2);
-
-        return `\n┌${border}┐\n│ ${header} │\n├${border}┤\n│ ${paddedThought} │\n└${border}┘`;
+        this.logger = new ThoughtLogger('DISABLE_THOUGHT_LOGGING');
+        this.validator = new ZodValidator(thoughtSchema); // 🎉 只需一行！
+        this.responseBuilder = new JsonResponseBuilder();
     }
 
     public processThought(input: unknown): { content: Array<{ type: string; text: string }>; isError?: boolean } {
         try {
-            const validatedInput = this.validateThoughtData(input);
+            const validation = this.validator.validate(input);
+            if (!validation.isValid) {
+                throw new Error(validation.error || 'Invalid input');
+            }
+
+            const validatedInput = validation.data!;
 
             if (validatedInput.thoughtNumber > validatedInput.totalThoughts) {
                 validatedInput.totalThoughts = validatedInput.thoughtNumber;
@@ -94,32 +57,31 @@ class SequentialThinkingServer {
                 this.branches[validatedInput.branchId].push(validatedInput);
             }
 
-            if (!this.disableThoughtLogging) {
-                const formattedThought = this.formatThought(validatedInput);
-                console.error(formattedThought);
-            }
+            this.logger.logThought(validatedInput);
 
+            const responseData = {
+                thoughtNumber: validatedInput.thoughtNumber,
+                totalThoughts: validatedInput.totalThoughts,
+                nextThoughtNeeded: validatedInput.nextThoughtNeeded,
+                branches: Object.keys(this.branches),
+                thoughtHistoryLength: this.thoughtHistory.length
+            };
+
+            const successResult = this.responseBuilder.buildSuccessResponse(responseData);
             return {
-                content: [{
-                    type: "text",
-                    text: JSON.stringify({
-                        thoughtNumber: validatedInput.thoughtNumber,
-                        totalThoughts: validatedInput.totalThoughts,
-                        nextThoughtNeeded: validatedInput.nextThoughtNeeded,
-                        branches: Object.keys(this.branches),
-                        thoughtHistoryLength: this.thoughtHistory.length
-                    }, null, 2)
-                }]
+                content: successResult.content.map((c: any) => ({ type: c.type, text: c.text }))
             };
         } catch (error) {
+            const errorData = {
+                error: error instanceof Error ? error.message : String(error),
+                status: 'failed'
+            };
+            const errorResult = this.responseBuilder.buildErrorResponse(
+                error instanceof Error ? error.message : String(error),
+                errorData
+            );
             return {
-                content: [{
-                    type: "text",
-                    text: JSON.stringify({
-                        error: error instanceof Error ? error.message : String(error),
-                        status: 'failed'
-                    }, null, 2)
-                }],
+                content: errorResult.content.map((c: any) => ({ type: c.type, text: c.text })),
                 isError: true
             };
         }
