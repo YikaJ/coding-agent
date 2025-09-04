@@ -1,0 +1,193 @@
+---
+alwaysApply: true
+---
+# 微信小程序 - AI Coding Guidelines
+
+## Architecture Overview
+
+This is a health & fitness 微信小程序 built on the **@ssv-lab/anim framework** - a React-like state management and component system for 微信小程序.
+
+### Key Framework Patterns
+
+- **Page Definition**: Use `Anim.Page({})` instead of standard `Page({})` for enhanced functionality
+- **Component Definition**: Use `Anim.Component({})` instead of standard `Component({})` for enhanced functionality
+- **Computed Properties**: Reactive computed values with `computed: {}` for data transformation
+- **Watch Listeners**: Data change monitoring with `watch: {}` for side effects
+- **State Management**: Centralized store pattern with `/store/user.js` using class-based state management
+- **Navigation**: Custom navigation bar component (`/components/Navbar/`) replaces native nav
+- **Multi-Environment**: Environment-specific configs in `/constant/config.js` with develop/trial/release builds
+
+## Critical Dependencies & Current Plugins
+
+- **@ssv-lab/anim**: Core framework - provides `Anim.Page({})` and `Anim.Component({})` enhancements
+- **@ssv-lab/anim-plugin-logger**: Request logging and BIS domain reporting (currently configured in project)
+- **@ssv-lab/anim-plugin-datong**: Analytics integration with OpenID tracking (currently configured in project)
+- **@ssv-lab/anim-plugin-devtool**: Environment switching in dev/trial modes (currently configured in project)
+- **TDesign**: Primary UI component library (`tdesign-miniprogram`)
+- **Aegis**: Error monitoring and API performance tracking
+- **dayjs**: Date/time manipulation (preferred over native Date)
+
+## Project Structure Conventions
+
+```
+/components/        # Reusable components (each has index.js/json/wxml/wxss)
+/constant/          # App config and enums
+/store/             # Global state management
+/utils/             # Shared utilities (request.js for API calls)
+/pages/             # Mini program pages
+```
+
+## Component Development Patterns
+
+### Standard Component Structure
+
+Every component follows this exact structure:
+
+- `index.js` - Logic using `Anim.Component({})`
+- `index.json` - Component configuration
+- `index.wxml` - Template
+- `index.wxss` - Styles
+- `README.md` - Component documentation
+
+### Page Structure
+
+Pages use `Anim.Page({})` for enhanced functionality:
+
+```javascript
+// pages/index/index.js
+import Anim from '@ssv-lab/anim';
+import UserStore from '../../store/user.js';
+
+Anim.Page({
+  store: {
+    user: UserStore,
+  },
+});
+```
+
+### Computed Properties
+
+Use `computed` for reactive data transformation:
+
+```javascript
+Anim.Page({
+  data: { count: 1 },
+  computed: {
+    doubleCount(data) {
+      return data.count * 2;
+    },
+    // Can access store data
+    totalWithStore(data) {
+      return data.count + data.user.someValue;
+    },
+  },
+});
+```
+
+### Watch Listeners
+
+Use `watch` for monitoring data changes and side effects:
+
+```javascript
+Anim.Page({
+  data: { count: 1 },
+  watch: {
+    count: function (newVal) {
+      console.log('Count changed to:', newVal);
+      // Must use setData for UI updates
+      this.setData({ lastCount: newVal });
+    },
+    // Watch multiple values
+    'count, user.status': function (...changes) {
+      console.log('Changes:', changes);
+    },
+    // Watch deep changes with wildcard
+    'user.**': function (newUserData) {
+      console.log('User data changed:', newUserData);
+    },
+  },
+});
+```
+
+### Component Registration
+
+Register components in `app.json` under `usingComponents` for global access:
+
+```json
+{
+  "usingComponents": {
+    "Navbar": "/components/Navbar/index"
+  }
+}
+```
+
+## State Management
+
+### User Store Pattern
+
+The `UserStore` class in `/store/user.js` demonstrates the state pattern:
+
+- Class-based with `data` property containing state
+- Methods for state mutations (`setUserInfo`, `initUserInfo`)
+- Automatic localStorage sync
+- WeChat login integration
+
+Always import and use: `import UserStore from './store/user.js'`
+
+## API & Request Handling
+
+### Request Utility
+
+Use `/utils/request.js` for all API calls - it automatically:
+
+- Adds authentication headers from UserStore
+- Handles base URL from config
+- Provides consistent error handling
+- Integrates with monitoring
+
+```javascript
+import { request } from '../utils/request.js';
+// Auto-handles auth, base URL, monitoring
+const response = await request('/api/endpoint', {
+  method: 'POST',
+  data: payload,
+});
+```
+
+## Custom Components
+
+### Navbar Component
+
+Custom navigation with transparency effects, multiple title positions, and scroll-based opacity.
+Always use instead of native navigation due to `"navigationStyle": "custom"` in app.json.
+
+## Development Environment
+
+### Environment Configuration
+
+- Development: Uses `/constant/config.js` with `Anim.use(DevtoolPlugin)`
+- Environment switching available in dev/trial builds
+- Aegis monitoring automatically configured per environment
+- BIS logging domains configured in LoggerPlugin
+
+### Build & Deploy
+
+- Target: WeChat Mini Program (component framework: glass-easel)
+- Lazy loading enabled: `"lazyCodeLoading": "requiredComponents"`
+- Alias support: `"~/*": "/*"` for root-relative imports
+
+## Common Pitfalls
+
+1. **Always use Anim.Page()** for pages and **Anim.Component()** for components instead of native definitions
+2. **Environment config** - Use config.js constants, never hardcode URLs/keys
+3. **Request handling** - Use request.js utility for automatic auth/monitoring
+4. **State management** - Follow UserStore pattern for global state
+5. **Component structure** - Maintain 4-file structure (js/json/wxml/wxss) + README
+6. **Navigation** - Always use custom Navbar component, never native nav
+
+## Key File References
+
+- `/app.js` - App initialization, plugin setup, global data
+- `/constant/config.js` - Environment configs and devtool setup
+- `/store/user.js` - User state management pattern
+- `/components/Navbar/` - Custom navigation implementation
