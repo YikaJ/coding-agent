@@ -11,6 +11,9 @@ export enum ACTION_TYPE {
 
     // 校验任务产出
     VALIDATE_SUBMIT_RESULT = 'validate_submit_result',
+
+    // 获取任务状态与事件
+    GET_STATUS = 'get_status',
 }
 
 export enum TaskState {
@@ -58,6 +61,10 @@ export default class CodingAgent {
     public taskList: Array<Task> = [];
     public currentTask: string = '';
 
+    // 轻量可观测性：状态与事件（内存态）
+    private taskStates: Map<string, { state: TaskState; startedAt?: number; updatedAt?: number; attempt: number } > = new Map();
+    private events: Array<{ taskKey: string; type: string; ts: number; payloadExcerpt?: any }> = [];
+
     constructor(name: string) {
         this.name = name;
     }
@@ -87,6 +94,10 @@ export default class CodingAgent {
             ...t,
             state: TaskState.PENDING
         }));
+        // 初始化状态
+        this.taskList.forEach(t => {
+            this.taskStates.set(t.key, { state: TaskState.PENDING, attempt: 0 });
+        });
         return this;
     }
 
@@ -102,6 +113,13 @@ export default class CodingAgent {
         - You should always collect the input params from your context, especially the required params.
         - You have to execute step by step, start from the first task ${this.taskList[0].key}.
         - For each step, you MUST submit your structured output with action=validate_submit_result so that we can validate it against the task.expected (zod → JSON Schema). If validation fails, fix by following the structured errors and resubmit.
+        - Observability: You can query all task states/events via action=get_status.
+          - When to call get_status:
+            - Only after ALL tasks are finished, call once to summarize final states and obtain a snapshot.
+        - Approval Policy:
+          - If needApprove=true, you MUST first execute actionHit and produce the structured result that satisfies expected, then decide whether to request approval.
+          - Never pause for approval before producing and validating the expected-shaped result.
+          - When requesting approval, include a brief, structured summary of changes/impact to help decision-making.
         - Template Compliance Policy:
           - When a task provides template, you MUST treat it as a few-shot reference and FOLLOW its API shape, naming style, call sites, and control flow. Do not invent alternative patterns unless explicitly asked.
           - Your generated code MUST be isomorphic to the template: same function boundaries, event names, and logging/instrumentation calls where applicable. Replace only placeholders with task-specific data.
@@ -112,7 +130,7 @@ export default class CodingAgent {
           - If any self-contradiction or conflicting instructions are detected (within template, constraints, or tasks), you MUST pause execution, present the contradiction explicitly, and ask the user to decide. Update the contradiction point according to the user's decision and proceed.
         
         # Params Explained
-        - action: current action, value is execute_task | get_memory | validate_submit_result
+        - action: current action, value is execute_task | get_memory | validate_submit_result | get_status
         - task: task key, if not set, will use the first task
         - result: when action=validate_submit_result, the structured output to be validated
 
@@ -124,6 +142,8 @@ export default class CodingAgent {
           - expected: expected, when you receive it, you should try to collect the next task params from the context which is expected.
         - When action=validate_submit_result:
           - validation: we will return { ok: true } on success, or { ok: false, errors: [{ path, message }] } on failure. This is the validation response for the submitted result.
+        - When action=get_status:
+          - status: { taskKey, state, startedAt, updatedAt, attempt, recentEvents }
 
         
         # Goal
@@ -149,7 +169,12 @@ export default class CodingAgent {
      */
     public buildParams(actionType?: ACTION_TYPE) {
         let inputParams = {
-            action: z.enum([ACTION_TYPE.EXECUTE_TASK, ACTION_TYPE.GET_MEMORY, ACTION_TYPE.VALIDATE_SUBMIT_RESULT]).describe('Current action: execute_task | get_memory | validate_submit_result'),
+            action: z.enum([
+                ACTION_TYPE.EXECUTE_TASK, 
+                ACTION_TYPE.GET_MEMORY, 
+                ACTION_TYPE.VALIDATE_SUBMIT_RESULT, 
+                ACTION_TYPE.GET_STATUS
+            ]).describe('Current action: execute_task | get_memory | validate_submit_result | get_status'),
             task: z.string().describe('Task key; defaults to the first task').optional(),
             result: z.unknown().describe('Only for validate_submit_result: structured output produced by the upper Agent per actionHit and expected').optional(),
         } as Record<string, z.ZodTypeAny>;
@@ -174,6 +199,31 @@ export default class CodingAgent {
             throw new Error('Task not found');
         }
 
+        // 在启动当前任务前，联动将之前仍处于 RUNNING 的任务标记为 COMPLETED（表示已进入下一阶段）
+        const currentIndex = this.taskList.findIndex(t => t.key === taskItem.key);
+        if(currentIndex > 0) {
+            for(let i = 0; i < currentIndex; i++) {
+                const prev = this.taskList[i];
+                const prevState = this.taskStates.get(prev.key);
+                if(prevState && prevState.state === TaskState.RUNNING) {
+                    const now = Date.now();
+                    this.taskStates.set(prev.key, {
+                        state: TaskState.COMPLETED,
+                        startedAt: prevState.startedAt,
+                        updatedAt: now,
+                        attempt: prevState.attempt,
+                    });
+                    this.events.push({ taskKey: prev.key, type: 'TASK_COMPLETED', ts: now });
+                }
+            }
+        }
+
+        // 记录事件与状态
+        const now = Date.now();
+        this.events.push({ taskKey: taskItem.key, type: 'TASK_STARTED', ts: now });
+        const cur = this.taskStates.get(taskItem.key) || { state: TaskState.PENDING, attempt: 0 };
+        this.taskStates.set(taskItem.key, { state: TaskState.RUNNING, startedAt: cur.startedAt ?? now, updatedAt: now, attempt: cur.attempt });
+
         const result = {
             taskKey: taskItem.key,
             desc: taskItem.desc,
@@ -193,30 +243,78 @@ export default class CodingAgent {
         if(!taskItem) {
             return JSON.stringify({ ok: false, error: 'Task not found' });
         }
-        if(!taskItem.expected) {
-            return JSON.stringify({ ok: false, error: 'No expected schema configured for this task' });
+        // 若未配置 expected，视为跳过架构校验，但仍可进入完成流
+        if(!taskItem.expected || Object.keys(taskItem.expected).length === 0) {
+            const now = Date.now();
+            this.events.push({ taskKey: taskItem.key, type: 'TASK_VALIDATION_SKIPPED_OK', ts: now });
+            const prev = this.taskStates.get(taskItem.key) || { state: TaskState.PENDING, attempt: 0 };
+            const nextState = taskItem.needApprove ? TaskState.RUNNING : TaskState.COMPLETED;
+            this.taskStates.set(taskItem.key, { state: nextState, startedAt: prev.startedAt, updatedAt: now, attempt: prev.attempt });
+            if(nextState === TaskState.COMPLETED) {
+                this.events.push({ taskKey: taskItem.key, type: 'TASK_COMPLETED', ts: now });
+            }
+            return JSON.stringify({ ok: true });
         }
         const expectedSchema = taskItem.expected as z.ZodTypeAny;
         const parseResult = expectedSchema.safeParse(input.result);
         if(parseResult.success) {
+            const now = Date.now();
+            this.events.push({ taskKey: taskItem.key, type: 'TASK_VALIDATION_OK', ts: now });
+            const prev = this.taskStates.get(taskItem.key) || { state: TaskState.PENDING, attempt: 0 };
+            // 如果无需人工审核，则认为完成，否则保持 RUNNING 等待审批
+            const nextState = taskItem.needApprove ? TaskState.RUNNING : TaskState.COMPLETED;
+            this.taskStates.set(taskItem.key, { state: nextState, startedAt: prev.startedAt, updatedAt: now, attempt: prev.attempt });
+            if(nextState === TaskState.COMPLETED) {
+                this.events.push({ taskKey: taskItem.key, type: 'TASK_COMPLETED', ts: now });
+            }
             return JSON.stringify({ ok: true });
         }
         const issues = parseResult.error?.issues?.map((iss: any) => ({
             path: iss.path,
             message: iss.message
         })) || [];
+        const now = Date.now();
+        this.events.push({ taskKey: taskItem.key, type: 'TASK_VALIDATION_FAIL', ts: now, payloadExcerpt: { errors: issues.slice(0, 3) } });
+        const prev = this.taskStates.get(taskItem.key) || { state: TaskState.PENDING, attempt: 0 };
+        this.taskStates.set(taskItem.key, { state: TaskState.RUNNING, startedAt: prev.startedAt, updatedAt: now, attempt: prev.attempt + 1 });
         return JSON.stringify({ ok: false, errors: issues }, null, 2);
+    }
+
+    // 获取任务状态与最近事件
+    private executeGetStatus(input: any): string {
+        const tasks = this.taskList.map(t => {
+            const s = this.taskStates.get(t.key) || { state: TaskState.PENDING, attempt: 0 };
+            return {
+                taskKey: t.key,
+                state: s.state,
+                startedAt: s.startedAt,
+                updatedAt: s.updatedAt,
+                attempt: s.attempt,
+            };
+        });
+        const recentEvents = this.events.slice(-50);
+        return JSON.stringify({ 
+            tasks, 
+            recentEvents,
+        }, null, 2);
     }
 
     // 执行 MCP 工具
     public execute(input: any) {
+        // 执行任务
         if(input.action === ACTION_TYPE.EXECUTE_TASK) {
             this.currentTask = input.currentTask || '';
             return this.executeTask(input);
         }
 
+        // 执行校验
         if(input.action === ACTION_TYPE.VALIDATE_SUBMIT_RESULT) {
             return this.executeValidation(input);
+        }
+
+        // 获取状态快照
+        if(input.action === ACTION_TYPE.GET_STATUS) {
+            return this.executeGetStatus(input);
         }
 
         return ''
