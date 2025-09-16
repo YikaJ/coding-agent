@@ -95,7 +95,7 @@ interface IPalette {
 
 export default (server: McpServer) => {
     server.prompt('基于 Figma Link 生成小程序海报', 'Figma MCP + Painter 2.0 生成小程序海报', {
-        link: z.string().describe('海报 Figma Link'),
+        link: z.string().describe('Poster Figma link'),
     }, async ({ link }) => {
         return {
             messages: [

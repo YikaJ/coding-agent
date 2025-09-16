@@ -31,6 +31,7 @@ export interface Task {
     needApprove?: boolean;
     template?: string;
     expected?: z.ZodTypeAny;
+    tools?: string[];
 }
 
 export interface SystemGuide {
