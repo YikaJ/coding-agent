@@ -8,6 +8,9 @@ export enum ACTION_TYPE {
 
     // 获取记忆内容
     GET_MEMORY = 'get_memory',
+
+    // 校验任务产出
+    VALIDATE_SUBMIT_RESULT = 'validate_submit_result',
 }
 
 export enum TaskState {
@@ -98,16 +101,29 @@ export default class CodingAgent {
         - This MCP Tool is only for help your agent execute the action, but do not execute the action.
         - You should always collect the input params from your context, especially the required params.
         - You have to execute step by step, start from the first task ${this.taskList[0].key}.
+        - For each step, you MUST submit your structured output with action=validate_submit_result so that we can validate it against the task.expected (zod → JSON Schema). If validation fails, fix by following the structured errors and resubmit.
+        - Template Compliance Policy:
+          - When a task provides template, you MUST treat it as a few-shot reference and FOLLOW its API shape, naming style, call sites, and control flow. Do not invent alternative patterns unless explicitly asked.
+          - Your generated code MUST be isomorphic to the template: same function boundaries, event names, and logging/instrumentation calls where applicable. Replace only placeholders with task-specific data.
+          - Include a short self-check list before submission: (1) API shape matches template; (2) Call sites preserved; (3) Naming/style consistent; (4) No extra side effects.
+          - If you must deviate, FIRST explain deviation reason and obtain approval (needApprove or explicit instruction). Otherwise, deviation is not allowed.
+        - Reflection & Contradiction Handling:
+          - You are encouraged to reflect, question assumptions, and identify potential issues proactively.
+          - If any self-contradiction or conflicting instructions are detected (within template, constraints, or tasks), you MUST pause execution, present the contradiction explicitly, and ask the user to decide. Update the contradiction point according to the user's decision and proceed.
         
         # Params Explained
-        - action: current action, value is execute_task or get_memory
+        - action: current action, value is execute_task | get_memory | validate_submit_result
         - task: task key, if not set, will use the first task
+        - result: when action=validate_submit_result, the structured output to be validated
 
         # Result Explained
-        - actionHit: action hit, when you receive it, you should execute the action what it explained.
-        - template: template, when you receive template, your action should fllow the coding template to help you to write codes.
-        - needApprove: need approve, when you receive it, you should stop the task and ask user to approve the action.The answer should be yes or no.when the answer is yes, you should continue the task.when the answer is no, you should stop the task.
-        - expected: expected, when you receive it, you should try to collect the next task params from the context which is expected.
+        - When action=execute_task:
+          - actionHit: action hit, when you receive it, you should execute the action what it explained.
+          - template: template, when you receive template, your action should fllow the coding template to help you to write codes.
+          - needApprove: need approve, when you receive it, you should stop the task and ask user to approve the action.The answer should be yes or no.when the answer is yes, you should continue the task.when the answer is no, you should stop the task.
+          - expected: expected, when you receive it, you should try to collect the next task params from the context which is expected.
+        - When action=validate_submit_result:
+          - validation: we will return { ok: true } on success, or { ok: false, errors: [{ path, message }] } on failure. This is the validation response for the submitted result.
 
         
         # Goal
@@ -133,8 +149,9 @@ export default class CodingAgent {
      */
     public buildParams(actionType?: ACTION_TYPE) {
         let inputParams = {
-            action: z.enum([ACTION_TYPE.EXECUTE_TASK, ACTION_TYPE.GET_MEMORY]).describe('当前行为操作, 参数为 execute_task 或 get_memory'),
-            task: z.string().describe('任务key，不传则使用第一个任务').optional(),
+            action: z.enum([ACTION_TYPE.EXECUTE_TASK, ACTION_TYPE.GET_MEMORY, ACTION_TYPE.VALIDATE_SUBMIT_RESULT]).describe('Current action: execute_task | get_memory | validate_submit_result'),
+            task: z.string().describe('Task key; defaults to the first task').optional(),
+            result: z.unknown().describe('Only for validate_submit_result: structured output produced by the upper Agent per actionHit and expected').optional(),
         } as Record<string, z.ZodTypeAny>;
 
         this.taskList.forEach(t => {
@@ -144,14 +161,6 @@ export default class CodingAgent {
         });
         
         return inputParams;
-    }
-
-    // 校验 input 输入
-    // 使用 zod 进行参数校验
-    validateInput(input: unknown): boolean {
-        const paramsSchema = this.buildParams();
-        // const result = z.safeParse(z.object(paramsSchema), input);
-        return true
     }
 
     // 取出需要执行的任务，补充完整上下文提供给 AI Agent
@@ -177,11 +186,37 @@ export default class CodingAgent {
         return JSON.stringify(result, null, 2);
     }
 
+    // 执行校验逻辑：对提交的 result 按任务 expected 进行 zod 校验
+    private executeValidation(input: any): string {
+        const taskKey = input.task || this.taskList[0]?.key;
+        const taskItem = this.taskList.find(t => t.key === taskKey);
+        if(!taskItem) {
+            return JSON.stringify({ ok: false, error: 'Task not found' });
+        }
+        if(!taskItem.expected) {
+            return JSON.stringify({ ok: false, error: 'No expected schema configured for this task' });
+        }
+        const expectedSchema = taskItem.expected as z.ZodTypeAny;
+        const parseResult = expectedSchema.safeParse(input.result);
+        if(parseResult.success) {
+            return JSON.stringify({ ok: true });
+        }
+        const issues = parseResult.error?.issues?.map((iss: any) => ({
+            path: iss.path,
+            message: iss.message
+        })) || [];
+        return JSON.stringify({ ok: false, errors: issues }, null, 2);
+    }
+
     // 执行 MCP 工具
     public execute(input: any) {
         if(input.action === ACTION_TYPE.EXECUTE_TASK) {
             this.currentTask = input.currentTask || '';
             return this.executeTask(input);
+        }
+
+        if(input.action === ACTION_TYPE.VALIDATE_SUBMIT_RESULT) {
+            return this.executeValidation(input);
         }
 
         return ''
