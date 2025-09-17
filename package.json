@@ -1,24 +1,27 @@
 {
-  "name": "@tencent/ssv-fe-mcp-servers",
+  "name": "@tencent/ssv-fe-mcp-workspace",
   "version": "1.0.6",
-  "description": "SSV 前端 Coding MCP 服务",
-  "main": "dist/index.cjs",
-  "bin": {
-    "ssv-fe-mcp-servers": "bin/ssv-fe-mcp-servers.cjs"
-  },
-  "files": [
-    "dist",
-    "bin"
-  ],
+  "description": "SSV 前端 Coding MCP 工作空间",
+  "private": true,
   "scripts": {
-    "build": "tsup",
-    "start": "tsx src/index.ts",
-    "start:dist": "node dist/index.cjs",
-    "dev": "npx @modelcontextprotocol/inspector",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage"
+    "build": "pnpm -r build",
+    "start": "pnpm -F coding-mcp-servers start",
+    "start:dist": "pnpm -F coding-mcp-servers start:dist",
+    "start:http": "pnpm -F coding-mcp-servers start:http",
+    "start:http:dist": "pnpm -F coding-mcp-servers start:http:dist",
+    "start:stdio": "pnpm -F coding-mcp-servers start:stdio",
+    "start:stdio:dist": "pnpm -F coding-mcp-servers start:stdio:dist",
+    "dev": "pnpm -F coding-mcp-servers dev",
+    "dev:http": "pnpm -F coding-mcp-servers dev:http",
+    "docker:build": "cd packages/coding-mcp-servers && docker-compose build",
+    "docker:up": "cd packages/coding-mcp-servers && docker-compose up -d",
+    "docker:down": "cd packages/coding-mcp-servers && docker-compose down",
+    "docker:logs": "cd packages/coding-mcp-servers && docker-compose logs -f",
+    "docker:deploy": "cd packages/coding-mcp-servers && ./scripts/deploy.sh",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:watch": "pnpm -r test:watch",
+    "test:coverage": "pnpm -r test:coverage"
   },
   "keywords": [],
   "author": "",

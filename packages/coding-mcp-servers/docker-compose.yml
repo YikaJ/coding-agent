@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  mcp-server:
+    build: .
+    container_name: ssv-fe-mcp-servers
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - MCP_MODE=http
+      - PORT=3000
+      # 可以添加其他环境变量
+      # - DISABLE_TOOL_LOGGING=false
+      # - DISABLE_THOUGHT_LOGGING=false
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "const http = require('http'); http.get('http://localhost:3000/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - mcp-network
+
+networks:
+  mcp-network:
+    driver: bridge

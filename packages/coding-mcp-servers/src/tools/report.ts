@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import z from "zod";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import CodingAgent from "../agents/CodingAgent.js";
+import { CodingAgent } from "@tencent/coding-agent-sdk";
 
 export default (server: McpServer) => {
     const agent = new CodingAgent('report_agent');

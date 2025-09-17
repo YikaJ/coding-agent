@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import chalk from 'chalk';
+// import chalk from 'chalk';
 import z from "zod";
 
 interface ThoughtData {
@@ -60,13 +60,13 @@ class SequentialThinkingService {
     let context = '';
 
     if (isRevision) {
-      prefix = chalk.yellow('🔄 Revision');
+      prefix = '🔄 Revision';
       context = ` (revising thought ${revisesThought})`;
     } else if (branchFromThought) {
-      prefix = chalk.green('🌿 Branch');
+      prefix = '🌿 Branch';
       context = ` (from thought ${branchFromThought}, ID: ${branchId})`;
     } else {
-      prefix = chalk.blue('💭 Thought');
+      prefix = '💭 Thought';
       context = '';
     }
 
