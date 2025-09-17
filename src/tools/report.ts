@@ -25,7 +25,7 @@ export default (server: McpServer) => {
             {
                 key: 'analyze_page',
                 desc: '先分析页面结构，并找到重要的业务逻辑关键点',
-                actionHit: '请使用 think_agent MCP 工具，开始读取页面内容并分析页面结构，找到重要的业务逻辑关键点，并输出下一个阶段所需要的参数。',
+                actionHit: '请开始读取页面内容并分析页面结构，找到重要的业务逻辑关键点，并输出下一个阶段所需要的参数。',
                 needApprove: true,
                 expected: z.object({
                     targets: z.array(z.object({

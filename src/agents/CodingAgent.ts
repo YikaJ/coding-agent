@@ -225,7 +225,19 @@ export default class CodingAgent {
             return JSON.stringify({ ok: true });
         }
         const expectedSchema = taskItem.expected as z.ZodTypeAny;
-        const parseResult = expectedSchema.safeParse(input.result);
+        
+        // 尝试解析 JSON 字符串格式的 result
+        let resultData = input.result;
+        if (typeof input.result === 'string') {
+            try {
+                resultData = JSON.parse(input.result);
+            } catch (e) {
+                // 如果解析失败，保持原值，让 zod 校验处理
+                resultData = input.result;
+            }
+        }
+        
+        const parseResult = expectedSchema.safeParse(resultData);
         if(parseResult.success) {
             const now = Date.now();
             this.events.push({ taskKey: taskItem.key, type: 'TASK_VALIDATION_OK', ts: now });
