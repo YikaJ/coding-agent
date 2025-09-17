@@ -35,10 +35,7 @@ export interface Task {
 }
 
 export interface SystemGuide {
-    role: string;
-    goal: string;
     desc: string;
-    constraints: string[];
 }
 
 export interface CodingAgentParams {
@@ -54,10 +51,7 @@ export interface CodingAgentParams {
 export default class CodingAgent {
     public readonly name: string;
     public systemPrompt: SystemGuide = {
-        role: '',
-        goal: '',
-        desc: '',
-        constraints: []
+        desc: ''
     };
     public taskList: Array<Task> = [];
     public currentTask: string = '';
@@ -70,23 +64,8 @@ export default class CodingAgent {
         this.name = name;
     }
 
-    public setRole(role: string): this {
-        this.systemPrompt.role = role;
-        return this;
-    }
-    
     public setDesc(desc: string): this {
         this.systemPrompt.desc = desc;
-        return this;
-    }
-    
-    public setGoal(goal: string): this {
-        this.systemPrompt.goal = goal;
-        return this;
-    }
-
-    public setConstraints(constraints: string[]): this {
-        this.systemPrompt.constraints = constraints;
         return this;
     }
 
@@ -106,8 +85,7 @@ export default class CodingAgent {
         const taskDesc = (this.taskList || []).map(t => `- ${t.key}: ${t.inputParams ? JSON.stringify(zodToJsonSchema(t.inputParams)) : ''}（${t.desc}）`).join('\n');
 
         return `
-        # Role
-        ${this.systemPrompt.role}
+        ${this.systemPrompt.desc}
 
         # Guidelines
         - This MCP Tool is only for help your agent execute the action, but do not execute the action.
@@ -146,16 +124,6 @@ export default class CodingAgent {
         - When action=get_status:
           - status: { taskKey, state, startedAt, updatedAt, attempt, recentEvents }
 
-        
-        # Goal
-        ${this.systemPrompt.goal}
-        
-        # Description
-        ${this.systemPrompt.desc}
-        
-        # Constraints
-        ${this.systemPrompt.constraints.map(c => `- ${c}`).join('\n')}
-        
         # Tasks
         Here are the tasks you need to complete: 
         ${taskDesc}

@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import chalk from 'chalk';
+import z from "zod";
 
 interface ThoughtData {
   thought: string;
@@ -133,7 +134,7 @@ export default (server: McpServer) => {
   const service = new SequentialThinkingService();
 
   server.tool(
-    'think',
+    'think_agent',
     `A detailed tool for dynamic and reflective problem-solving through thoughts.
 This tool helps analyze problems through a flexible thinking process that can adapt and evolve.
 Each thought can build on, question, or revise previous insights as understanding deepens.
@@ -176,19 +177,15 @@ Parameters explained:
 - branch_id: Identifier for the current branch (if any)
 - needs_more_thoughts: If at end but realizing more steps are needed`,
     {
-      type: "object",
-      properties: {
-        thought: { type: "string", description: "Your current thinking step" },
-        nextThoughtNeeded: { type: "boolean", description: "Whether another thought step is needed" },
-        thoughtNumber: { type: "integer", description: "Current thought number", minimum: 1 },
-        totalThoughts: { type: "integer", description: "Estimated total thoughts needed", minimum: 1 },
-        isRevision: { type: "boolean", description: "Whether this revises previous thinking" },
-        revisesThought: { type: "integer", description: "Which thought is being reconsidered", minimum: 1 },
-        branchFromThought: { type: "integer", description: "Branching point thought number", minimum: 1 },
-        branchId: { type: "string", description: "Branch identifier" },
-        needsMoreThoughts: { type: "boolean", description: "If more thoughts are needed" }
-      },
-      required: ["thought", "nextThoughtNeeded", "thoughtNumber", "totalThoughts"]
+      thought: z.string().describe("Your current thinking step"),
+      nextThoughtNeeded: z.boolean().describe("Whether another thought step is needed"),
+      thoughtNumber: z.number().int().min(1).describe("Current thought number"),
+      totalThoughts: z.number().int().min(1).describe("Estimated total thoughts needed"),
+      isRevision: z.boolean().describe("Whether this revises previous thinking").optional(),
+      revisesThought: z.number().int().min(1).describe("Which thought is being reconsidered").optional(),
+      branchFromThought: z.number().int().min(1).describe("Branching point thought number").optional(),
+      branchId: z.string().describe("Branch identifier").optional(),
+      needsMoreThoughts: z.boolean().describe("If more thoughts are needed").optional()
     },
     async (input): Promise<CallToolResult> => {
       return service.processThought(input);
