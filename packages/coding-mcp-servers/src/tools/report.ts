@@ -33,7 +33,6 @@ export default (server: McpServer) => {
                         line: z.number().describe('Line number of the key logic'),
                     })).describe('List of key business logic targets')
                 }),
-                tools: ['think_agent'],
             },
             {
                 key: 'inject_report_sdk',
@@ -46,9 +45,9 @@ export default (server: McpServer) => {
                 `,
                 expected: z.object({
                     summary: z.string().describe('Summary of all tasks what you have done')
-                })
+                }),
             },
-        ])
+    ])
 
     server.tool(
         agent.name,
