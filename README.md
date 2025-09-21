@@ -38,64 +38,15 @@ pnpm -F coding-mcp-servers build
 
 ### 启动服务
 
-项目支持两种启动模式：**STDIO 模式** 和 **Streamable HTTP 模式**。
-
-#### STDIO 模式（默认）
-
-适用于通过标准输入输出与 MCP 客户端通信，通常用于本地开发和 MCP Inspector。
+项目支持 STDIO 模式，适用于通过标准输入输出与 MCP 客户端通信，通常用于本地开发和 MCP Inspector。
 
 ```bash
-# 开发模式 (默认 STDIO)
+# 开发模式
 pnpm start
 pnpm dev
 
-# 显式指定 STDIO 模式
-pnpm start:stdio
-
 # 启动构建后的服务
 pnpm start:dist
-pnpm start:stdio:dist
-```
-
-#### Streamable HTTP 模式
-
-适用于通过 HTTP API 提供 MCP 服务，支持 Docker 部署和远程访问。
-
-```bash
-# HTTP 模式开发
-pnpm start:http
-pnpm dev:http
-
-# 启动构建后的 HTTP 服务
-pnpm start:http:dist
-```
-
-HTTP 模式提供以下端点：
-- **健康检查**: `http://localhost:3000/health`
-- **MCP 端点**: `http://localhost:3000/mcp`
-
-### Docker 部署
-
-#### 方式一：使用部署脚本（推荐）
-
-```bash
-# 一键部署
-pnpm docker:deploy
-```
-
-#### 方式二：手动部署
-
-```bash
-# 构建项目
-pnpm build
-
-# 进入服务目录
-cd packages/coding-mcp-servers
-
-# 构建 Docker 镜像
-docker-compose build
-
-# 启动服务
 docker-compose up -d
 
 # 查看日志

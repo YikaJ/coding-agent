@@ -19,76 +19,33 @@ pnpm install
 pnpm dev
 pnpm start
 
-# 显式指定 STDIO 模式
-pnpm start:stdio
-
 # 生产模式
 pnpm build
 pnpm start:dist
-pnpm start:stdio:dist
-```
-
-### Streamable HTTP 模式
-
-适用于 HTTP API 和 Docker 部署：
-
-```bash
-# 开发模式
-pnpm dev:http
-pnpm start:http
-
-# 生产模式
-pnpm build
-pnpm start:http:dist
 ```
 
 ### 环境变量
 
-- `MCP_MODE`: 启动模式，可选值：`stdio`（默认）、`http`、`streamable`
-- `PORT`: HTTP 模式下的端口号，默认 3000
 - `NODE_ENV`: 运行环境，默认 `development`
 - `DISABLE_TOOL_LOGGING`: 是否禁用工具日志，默认 `false`
 - `DISABLE_THOUGHT_LOGGING`: 是否禁用思考链日志，默认 `false`
 
-## Docker 部署
+## 使用方法
 
-### 构建和启动
+作为 MCP 服务使用，可以通过支持 MCP 协议的客户端连接和使用这些工具。
 
-```bash
-# 构建项目
-pnpm build
-
-# 构建 Docker 镜像
-docker-compose build
-
-# 启动服务
-docker-compose up -d
-
-# 查看日志
-docker-compose logs -f
-```
-
-### 一键部署
+### 使用 MCP Inspector
 
 ```bash
-./scripts/deploy.sh
+# 启动 MCP Inspector 进行交互式测试
+pnpm inspector
 ```
 
-### 服务端点
+### 命令行测试
 
-- **健康检查**: `GET /health`
-- **MCP 端点**: `ALL /mcp`
-
-### 健康检查响应
-
-```json
-{
-  "status": "healthy",
-  "name": "SSV-FE-MCP-SERVERS", 
-  "version": "1.0.6",
-  "mode": "http",
-  "timestamp": "2025-01-17T10:30:00.000Z"
-}
+```bash
+# 发送初始化请求测试
+echo '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test-client", "version": "1.0.0"}}}' | pnpm start
 ```
 
 ## MCP 工具
@@ -115,6 +72,29 @@ docker-compose logs -f
 
 将规则写入到 cursor 中，用于后续的代码生成。
 
-## 使用方法
+## 开发指南
 
-作为 MCP 服务使用，可以通过支持 MCP 协议的客户端连接和使用这些工具。
+### 添加新工具
+
+1. 在 `src/tools/` 目录下创建新的工具文件
+2. 在 `src/tools/index.ts` 中注册新工具
+3. 重新构建并测试
+
+### 添加新提示词
+
+1. 在 `src/prompts/` 目录下创建新的提示词文件
+2. 在 `src/prompts/index.ts` 中注册新提示词
+3. 重新构建并测试
+
+### 构建和测试
+
+```bash
+# 构建项目
+pnpm build
+
+# 运行测试
+pnpm test
+
+# 类型检查
+pnpm typecheck
+```
