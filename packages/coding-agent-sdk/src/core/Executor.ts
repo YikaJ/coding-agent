@@ -1,0 +1,180 @@
+import { Task, TaskRepository } from './Task.js';
+import { StateManager } from './State.js';
+import { PromptBuilder } from './PromptBuilder.js';
+import { TaskStateEnum, ActionInput, TaskResult, ValidationResult } from './types.js';
+
+/**
+ * 验证服务
+ */
+export class ValidationService {
+    validate(task: Task, result: unknown): ValidationResult {
+        if (!task.isValidationRequired()) {
+            return { isValid: true, data: result };
+        }
+
+        const schema = task.getValidationSchema()!;
+        
+        try {
+            // 如果结果是字符串，尝试解析为 JSON
+            let dataToValidate = result;
+            if (typeof result === 'string') {
+                try {
+                    dataToValidate = JSON.parse(result);
+                } catch (parseError) {
+                    return {
+                        isValid: false,
+                        errors: [{
+                            path: 'root',
+                            message: `JSON parsing failed: ${parseError instanceof Error ? parseError.message : String(parseError)}`
+                        }],
+                        data: result
+                    };
+                }
+            }
+
+            const parseResult = schema.safeParse(dataToValidate);
+            
+            if (parseResult.success) {
+                return { isValid: true, data: parseResult.data };
+            } else {
+                const errors = parseResult.error.issues.map(issue => ({
+                    path: issue.path.join('.') || 'root',
+                    message: issue.message
+                }));
+
+                return { isValid: false, errors, data: dataToValidate };
+            }
+
+        } catch (error) {
+            return {
+                isValid: false,
+                errors: [{
+                    path: 'root',
+                    message: `Validation error: ${error instanceof Error ? error.message : String(error)}`
+                }],
+                data: result
+            };
+        }
+    }
+}
+
+/**
+ * 任务执行器 - 核心执行逻辑
+ */
+export class TaskExecutor {
+    constructor(
+        private stateManager: StateManager,
+        private promptBuilder: PromptBuilder,
+        private validationService: ValidationService,
+        private taskRepository: TaskRepository
+    ) {}
+
+    async executeTask(taskKey?: string): Promise<TaskResult> {
+        try {
+            // 获取任务
+            const task = taskKey 
+                ? this.taskRepository.findByKey(taskKey)
+                : this.taskRepository.getFirstTask();
+                
+            if (!task) {
+                throw new Error(taskKey ? `Task not found: ${taskKey}` : 'No tasks available');
+            }
+
+            // 更新状态
+            this.stateManager.transitionTo(task.key, TaskStateEnum.RUNNING);
+
+            // 构建提示词
+            const prompt = this.promptBuilder.build(task);
+            
+            // 构建结果
+            const result: TaskResult = {
+                success: true,
+                data: {
+                    currentTask: task.key,
+                    desc: task.description,
+                    actionHit: task.getActionHit(),
+                    template: task.getTemplate(),
+                    needApprove: task.requiresApproval(),
+                    expected: task.getValidationSchema() ? this.schemaToJson(task.getValidationSchema()!) : undefined,
+                    prompt
+                }
+            };
+
+            return result;
+
+        } catch (error) {
+            return {
+                success: false,
+                error: error instanceof Error ? error.message : String(error)
+            };
+        }
+    }
+
+    async validateResult(taskKey: string, result: string): Promise<any> {
+        const task = this.taskRepository.findByKey(taskKey);
+        if (!task) {
+            throw new Error(`Task not found: ${taskKey}`);
+        }
+
+        const validationResult = this.validationService.validate(task, result);
+
+        if (validationResult.isValid) {
+            // 如果不需要审批，直接标记为完成
+            if (!task.requiresApproval()) {
+                this.stateManager.transitionTo(taskKey, TaskStateEnum.COMPLETED);
+            }
+
+            // 获取下一个任务信息
+            const nextTask = this.taskRepository.getNextTask(taskKey);
+            
+            return {
+                ok: true,
+                currentTask: taskKey,
+                validation: validationResult,
+                nextTask: nextTask ? { key: nextTask.key, desc: nextTask.description } : null,
+                needsApproval: task.requiresApproval()
+            };
+        } else {
+            return {
+                ok: false,
+                currentTask: taskKey,
+                validation: validationResult,
+                errors: validationResult.errors
+            };
+        }
+    }
+
+    getStatus(): any {
+        const allStates = this.stateManager.getAllStates();
+        const statistics = this.stateManager.getStatistics();
+        const tasks = this.taskRepository.findAll();
+
+        const taskStates = tasks.map(task => {
+            const state = allStates.get(task.key);
+            return {
+                taskKey: task.key,
+                description: task.description,
+                state: state ? {
+                    taskKey: state.taskKey,
+                    state: state.state,
+                    metadata: state.metadata
+                } : { state: 'PENDING', metadata: {} }
+            };
+        });
+
+        return {
+            statistics,
+            tasks: taskStates,
+            timestamp: Date.now()
+        };
+    }
+
+    private schemaToJson(schema: any): any {
+        try {
+            const { zodToJsonSchema } = require('zod-to-json-schema');
+            return zodToJsonSchema(schema);
+        } catch {
+            return { type: 'object', description: 'Schema conversion not available' };
+        }
+    }
+}

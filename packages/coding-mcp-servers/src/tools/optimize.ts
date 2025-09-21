@@ -88,7 +88,7 @@ export default (server: McpServer) => {
         agent.buildDesc(),
         agent.buildParams(),
         async (input): Promise<CallToolResult> => {
-            return { content: [{ type: "text", text: agent.execute(input) }] };
+            return { content: [{ type: "text", text: await agent.execute(input) }] };
         }
     );
 };
