@@ -58,6 +58,10 @@ echo '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVe
 
 思考链工具，提供动态和反思性问题解决能力。
 
+### optimize_agent
+
+代码优化建议编排 Agent，根据最近的 git commit 涉及的文件，提供专业的代码优化建议并通过邮件发送。
+
 ## 提示词
 
 ### 基于 Figma Link 生成小程序海报

@@ -42,46 +42,21 @@ pnpm -F coding-mcp-servers build
 
 ```bash
 # 开发模式
-pnpm start
 pnpm dev
 
-# 启动构建后的服务
-pnpm start:dist
-docker-compose up -d
-
-# 查看日志
-docker-compose logs -f
-
-# 停止服务
-docker-compose down
-```
-
-#### 方式三：使用根目录脚本
-
-```bash
-# 构建镜像
-pnpm docker:build
-
 # 启动服务
-pnpm docker:up
+pnpm start
 
-# 查看日志
-pnpm docker:logs
-
-# 停止服务
-pnpm docker:down
+# 启动构建后的服务
+pnpm build
+pnpm start:dist
 ```
 
 ### 验证部署
 
 ```bash
-# 检查服务健康状态
-curl http://localhost:3000/health
-
-# 测试 MCP 端点
-curl -X POST http://localhost:3000/mcp \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test-client", "version": "1.0.0"}}}'
+# 发送初始化请求测试
+echo '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test-client", "version": "1.0.0"}}}' | pnpm start
 ```
 
 ## 包说明
@@ -99,8 +74,9 @@ curl -X POST http://localhost:3000/mcp \
 **主要 API：**
 - `CodingAgent` - 主要的编排类
 - `ACTION_TYPE` - 行为类型枚举
-- `TaskState` - 任务状态枚举
-- `Task` - 任务定义接口
+- `TaskStateEnum` - 任务状态枚举
+- `TaskConfig` - 任务配置接口
+- `ActionInput` - 执行输入接口
 
 ### @tencent/coding-mcp-servers
 
@@ -109,6 +85,7 @@ curl -X POST http://localhost:3000/mcp \
 **包含工具：**
 - `report_agent` - 埋点/日志上报编排 Agent
 - `think_agent` - 思考链工具
+- `optimize_agent` - 代码优化建议编排 Agent
 - `writeRules` - 规则写入工具
 
 **包含提示词：**
@@ -149,7 +126,7 @@ export default (server: McpServer) => {
         agent.buildDesc(),
         agent.buildParams(),
         async (input) => ({
-            content: [{ type: "text", text: agent.execute(input) }]
+            content: [{ type: "text", text: await agent.execute(input) }]
         })
     );
 };
