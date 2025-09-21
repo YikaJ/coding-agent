@@ -1,6 +1,131 @@
 import z from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
+// 统一的 Prompt 管理器
+class PromptManager {
+    // 审批相关 Prompt - 引用 DESC 中的规则
+    static getApprovalRequired(scenario: 'immediate' | 'after_validation'): string {
+        const baseMessage = `
+# NeedApprove - TASK TRANSITION CONTROL
+
+⚠️ MANDATORY STOP: This task requires explicit user approval before proceeding to the next task.
+
+📋 CONTEXT: This is scenario ${scenario === 'immediate' ? '1' : '2'} from the Core Guidelines:
+${scenario === 'immediate' 
+    ? '- Task has needApprove=true but NO expected → approval required immediately after task execution'
+    : '- Task has needApprove=true AND expected → approval required after successful validation'
+}
+
+REQUIRED ACTION:
+- STOP - Do not execute the next task
+- Present your completed work to the user for review  
+- WAIT for user to explicitly reply "approve" or "reject"
+- Only proceed to next task after receiving approval
+
+This approval controls task transition, not task execution.`;
+        
+        return baseMessage;
+    }
+
+    // 模板遵循 Prompt
+    static readonly TEMPLATE_COMPLIANCE = `
+    # TEMPLATE COMPLIANCE:
+    - Follow the provided template's API shape, naming style, and control flow exactly
+    - Treat template as few-shot reference - replace only placeholders with task-specific data
+    - If deviation is needed, explain the reason and get approval first`;
+
+    // 验证步骤 Prompt
+    static getValidationSteps(hasApproval?: boolean): string {
+        const baseSteps = `
+# NEXT STEPS REQUIRED:
+1. Execute the actionHit to collect data that matches the expected schema
+2. MUST call action=validate_submit_result with your structured result
+3. Your result must conform to the expected schema structure provided above
+
+IMPORTANT: Do not proceed to next task without successful validation!`;
+
+        if (hasApproval) {
+            return `${baseSteps}
+
+📋 NOTE: This task has needApprove=true, so after successful validation, you will need user approval before proceeding to the next task (as per Core Guidelines scenario 2).`;
+        }
+        
+        return baseSteps;
+    }
+
+    // 验证成功 Prompt
+    static getValidationSuccess(hasApproval: boolean, nextTaskInfo?: {key: string, desc: string}): string {
+        if (hasApproval) {
+            const approvalMessage = this.getApprovalRequired('after_validation');
+            const baseMessage = `# VALIDATION SUCCESSFUL ✅
+
+${approvalMessage}`;
+            if (nextTaskInfo) {
+                return `${baseMessage}
+
+📋 Next task after approval: ${nextTaskInfo.key} - ${nextTaskInfo.desc}
+
+⛔ REMINDER: This follows the Core Guidelines - approval is mandatory before task transition.`;
+            }
+            return baseMessage;
+        } else {
+            if (nextTaskInfo) {
+                return `✅ TASK COMPLETED SUCCESSFULLY
+
+🎉 This task has been completed and validated!
+
+📋 NEXT STEPS:
+Proceed to next task: ${nextTaskInfo.key} - ${nextTaskInfo.desc}
+Call action=execute_task with task="${nextTaskInfo.key}"`;
+            } else {
+                return `✅ ALL TASKS COMPLETED
+
+🎉 All tasks have been completed successfully!
+Call action=get_status to review final results.`;
+            }
+        }
+    }
+
+    // 结果参数说明 Prompt
+    static getResultExplanation(context: string): string {
+        switch (context) {
+            case 'task_execution':
+                return `📋 RESULT PARAMETERS EXPLANATION:
+
+- currentTask: Current active task key
+- desc: Task description
+- actionHit: Specific action instructions to execute
+- template: Code template to follow (if provided)
+- needApprove: Whether this task requires manual approval
+- expected: JSON Schema for the expected result structure, it guides the upper Agent to collect the result JSON string.
+- contextualGuidance: Dynamic step-by-step instructions for next actions
+- templateGuidance: Template compliance rules (if template provided)`;
+                
+            case 'validation_success':
+                return `📋 RESULT PARAMETERS EXPLANATION:
+
+- ok: true (validation successful)
+- currentTask: Current active task key
+- nextTask: Information about the next task (key and description)
+- contextualGuidance: Dynamic guidance for next steps (includes approval instructions if needApprove=true)`;
+                
+            case 'validation_failed':
+                return `📋 RESULT PARAMETERS EXPLANATION:
+
+- ok: false (validation failed)
+- currentTask: Current active task key
+- errors: Array of validation errors with path and message
+- error: Error type (e.g., 'JSON parsing failed')
+- details: Detailed error message for debugging`;
+                
+            default:
+                return `📋 RESULT PARAMETERS EXPLANATION:
+
+No specific explanation available for context: ${context}`;
+        }
+    }
+}
+
 // 当前 MCP 需要执行的 action 类型
 export enum ACTION_TYPE {
     // 执行任务
@@ -87,45 +212,22 @@ export default class CodingAgent {
         return `
         ${this.systemPrompt.desc}
 
-        # Guidelines
-        - This MCP Tool is only for help your agent execute the action, but do not execute the action.
-        - You should always collect the input params from your context, especially the required params.
-        - You have to execute step by step, start from the first task ${this.taskList[0].key}.
-        - For each step, you MUST submit your structured output with action=validate_submit_result so that we can validate it against the task.expected (zod → JSON Schema). If validation fails, fix by following the structured errors and resubmit.
-        - Observability: You can query all task states/events via action=get_status.
-          - When to call get_status:
-            - Only after ALL tasks are finished, call once to summarize final states and obtain a snapshot.
-        - Approval Policy:
-          - If needApprove=true, you MUST first execute actionHit and produce the structured result that satisfies expected, then decide whether to request approval.
-          - Never pause for approval before producing and validating the expected-shaped result.
-          - When requesting approval, include a brief, structured summary of changes/impact to help decision-making.
-        - Template Compliance Policy:
-          - When a task provides template, you MUST treat it as a few-shot reference and FOLLOW its API shape, naming style, call sites, and control flow. Do not invent alternative patterns unless explicitly asked.
-          - Your generated code MUST be isomorphic to the template: same function boundaries, event names, and logging/instrumentation calls where applicable. Replace only placeholders with task-specific data.
-          - Include a short self-check list before submission: (1) API shape matches template; (2) Call sites preserved; (3) Naming/style consistent; (4) No extra side effects.
-          - If you must deviate, FIRST explain deviation reason and obtain approval (needApprove or explicit instruction). Otherwise, deviation is not allowed.
-        - Reflection & Contradiction Handling:
-          - You are encouraged to reflect, question assumptions, and identify potential issues proactively.
-          - If any self-contradiction or conflicting instructions are detected (within template, constraints, or tasks), you MUST pause execution, present the contradiction explicitly, and ask the user to decide. Update the contradiction point according to the user's decision and proceed.
-        
-        # Params Explained
-        - action: current action, value is execute_task | get_memory | validate_submit_result | get_status
-        - task: task key, if not set, will use the first task
-        - result: when action=validate_submit_result, the structured output to be validated
+        # Core Guidelines
+        - This MCP Tool provides orchestration/contract layer - it outputs action instructions but doesn't execute them directly.
+        - Execute tasks step by step, starting from the first task: ${this.taskList[0].key}.
+        - Follow the contextualGuidance provided in each response for specific next steps.
+        - All detailed parameter explanations and rules will be provided dynamically in each MCP response.
 
-        # Result Explained
-        - When action=execute_task:
-          - actionHit: action hit, when you receive it, you should execute the action what it explained.
-          - template: template, when you receive template, your action should fllow the coding template to help you to write codes.
-          - needApprove: need approve, when you receive it, you should stop the task and ask user to approve the action.The answer should be yes or no.when the answer is yes, you should continue the task.when the answer is no, you should stop the task.
-          - expected: expected, when you receive it, you should try to collect the next task params from the context which is expected.
-        - When action=validate_submit_result:
-          - validation: we will return { ok: true } on success, or { ok: false, errors: [{ path, message }] } on failure. This is the validation response for the submitted result.
-        - When action=get_status:
-          - status: { taskKey, state, startedAt, updatedAt, attempt, recentEvents }
+        # CRITICAL: Approval Flow Management
+        - Approval flow occurs before proceeding to the next task, not immediately when you see needApprove=true.
+        - Two scenarios trigger approval:
+          1. Task has needApprove=true but NO expected → approval required immediately after task execution
+          2. Task has needApprove=true AND expected → approval required after successful validation
+        - When approval is triggered, you MUST STOP and wait for explicit user "approve" or "reject".
+        - Do NOT proceed to the next task without receiving approval.
+        - The approval is a mandatory workflow control point before task transition.
 
         # Tasks
-        Here are the tasks you need to complete: 
         ${taskDesc}
         `;
     }
@@ -144,8 +246,8 @@ export default class CodingAgent {
                 ACTION_TYPE.VALIDATE_SUBMIT_RESULT, 
                 ACTION_TYPE.GET_STATUS
             ]).describe('Current action: execute_task | get_memory | validate_submit_result | get_status'),
-            task: z.string().describe('Task key; defaults to the first task').optional(),
-            result: z.unknown().describe('Only for validate_submit_result: structured output produced by the upper Agent per actionHit and expected').optional(),
+            task: z.string().describe('Task key; for execute_task defaults to first task, for validate_submit_result defaults to current task').optional(),
+            result: z.string().describe('Only for validate_submit_result: structured output produced by the upper Agent per actionHit and expected, MUST be a JSON string').optional(),
         } as Record<string, z.ZodTypeAny>;
 
         this.taskList.forEach(t => {
@@ -167,6 +269,9 @@ export default class CodingAgent {
         if(!taskItem) {
             throw new Error('Task not found');
         }
+
+        // 设置当前任务
+        this.currentTask = taskItem.key;
 
         // 在启动当前任务前，联动将之前仍处于 RUNNING 的任务标记为 COMPLETED（表示已进入下一阶段）
         const currentIndex = this.taskList.findIndex(t => t.key === taskItem.key);
@@ -193,8 +298,8 @@ export default class CodingAgent {
         const cur = this.taskStates.get(taskItem.key) || { state: TaskState.PENDING, attempt: 0 };
         this.taskStates.set(taskItem.key, { state: TaskState.RUNNING, startedAt: cur.startedAt ?? now, updatedAt: now, attempt: cur.attempt });
 
-        const result = {
-            taskKey: taskItem.key,
+        const baseResult = {
+            currentTask: this.currentTask,
             desc: taskItem.desc,
             actionHit: taskItem.actionHit,
             template: taskItem.template,
@@ -202,15 +307,81 @@ export default class CodingAgent {
             expected: taskItem.expected ? zodToJsonSchema(taskItem.expected) : ''
         };
 
+        // 使用统一的输出构建函数
+        const result = this.buildOutput(baseResult, taskItem, 'task_execution');
+
         return JSON.stringify(result, null, 2);
+    }
+
+    // 获取下一个任务
+    private getNextTask(currentTaskKey: string): Task | null {
+        const currentIndex = this.taskList.findIndex(t => t.key === currentTaskKey);
+        if (currentIndex >= 0 && currentIndex < this.taskList.length - 1) {
+            return this.taskList[currentIndex + 1];
+        }
+        return null;
+    }
+
+    // 统一的输出构建函数
+    private buildOutput(data: any, taskItem?: Task, context?: 'task_execution' | 'validation_success' | 'validation_failed' | 'task_completed'): any {
+        const result: any = { ...data };
+        
+        // 添加动态结果参数说明
+        if (context) {
+            result.resultExplanation = PromptManager.getResultExplanation(context);
+        }
+        
+        // 根据上下文添加相应的引导
+        switch (context) {
+            case 'task_execution':
+                if (taskItem) {
+                    // 添加 template 相关的动态说明
+                    if (taskItem.template) {
+                        result.templateGuidance = PromptManager.TEMPLATE_COMPLIANCE;
+                    }
+                    
+                    // 情况1: 任务下发后，无 expected 有 needApproval
+                    if (!taskItem.expected && taskItem.needApprove) {
+                        result.contextualGuidance = PromptManager.getApprovalRequired('immediate');
+                    }
+                    // 有 expected 的情况，添加验证引导
+                    else if (taskItem.expected) {
+                        result.contextualGuidance = PromptManager.getValidationSteps(taskItem.needApprove);
+                    }
+                }
+                break;
+                
+            case 'validation_success':
+                const nextTask = this.getNextTask(taskItem?.key || '');
+                const nextTaskInfo = nextTask ? { key: nextTask.key, desc: nextTask.desc } : undefined;
+                
+                if (taskItem?.needApprove) {
+                    // 情况2: 有 expected 则在 validate 流程里下发审核流程说明
+                    result.contextualGuidance = PromptManager.getValidationSuccess(true, nextTaskInfo);
+                    
+                    // 添加下一个任务信息用于动态上下文
+                    if (nextTaskInfo) {
+                        result.nextTask = nextTaskInfo;
+                    }
+                } else {
+                    // 任务完成，提供下一任务信息
+                    result.contextualGuidance = PromptManager.getValidationSuccess(false, nextTaskInfo);
+                    if (nextTaskInfo) {
+                        result.nextTask = nextTaskInfo;
+                    }
+                }
+                break;
+        }
+        
+        return result;
     }
 
     // 执行校验逻辑：对提交的 result 按任务 expected 进行 zod 校验
     private executeValidation(input: any): string {
-        const taskKey = input.task || this.taskList[0]?.key;
+        const taskKey = input.task || this.currentTask || this.taskList[0]?.key;
         const taskItem = this.taskList.find(t => t.key === taskKey);
         if(!taskItem) {
-            return JSON.stringify({ ok: false, error: 'Task not found' });
+            return JSON.stringify({ ok: false, error: 'Task not found', currentTask: this.currentTask, requestedTask: taskKey });
         }
         // 若未配置 expected，视为跳过架构校验，但仍可进入完成流
         if(!taskItem.expected || Object.keys(taskItem.expected).length === 0) {
@@ -222,7 +393,12 @@ export default class CodingAgent {
             if(nextState === TaskState.COMPLETED) {
                 this.events.push({ taskKey: taskItem.key, type: 'TASK_COMPLETED', ts: now });
             }
-            return JSON.stringify({ ok: true });
+            const baseResult = { ok: true, currentTask: this.currentTask };
+            
+            // 使用统一的输出构建函数
+            const result = this.buildOutput(baseResult, taskItem, 'validation_success');
+            
+            return JSON.stringify(result);
         }
         const expectedSchema = taskItem.expected as z.ZodTypeAny;
         
@@ -232,8 +408,17 @@ export default class CodingAgent {
             try {
                 resultData = JSON.parse(input.result);
             } catch (e) {
-                // 如果解析失败，保持原值，让 zod 校验处理
-                resultData = input.result;
+                // JSON 解析失败，返回具体的解析错误
+                const errorMessage = e instanceof Error ? e.message : String(e);
+                const now = Date.now();
+                this.events.push({ taskKey: taskItem.key, type: 'TASK_VALIDATION_JSON_PARSE_FAIL', ts: now, payloadExcerpt: { error: errorMessage } });
+                return JSON.stringify({ 
+                    ok: false, 
+                    error: 'JSON parsing failed', 
+                    details: `Failed to parse result as JSON: ${errorMessage}`,
+                    currentTask: this.currentTask,
+                    originalResult: input.result.substring(0, 200) + (input.result.length > 200 ? '...' : '')
+                }, null, 2);
             }
         }
         
@@ -248,7 +433,12 @@ export default class CodingAgent {
             if(nextState === TaskState.COMPLETED) {
                 this.events.push({ taskKey: taskItem.key, type: 'TASK_COMPLETED', ts: now });
             }
-            return JSON.stringify({ ok: true });
+            const baseResult = { ok: true, currentTask: this.currentTask };
+            
+            // 使用统一的输出构建函数
+            const result = this.buildOutput(baseResult, taskItem, 'validation_success');
+            
+            return JSON.stringify(result);
         }
         const issues = parseResult.error?.issues?.map((iss: any) => ({
             path: iss.path,
@@ -258,7 +448,9 @@ export default class CodingAgent {
         this.events.push({ taskKey: taskItem.key, type: 'TASK_VALIDATION_FAIL', ts: now, payloadExcerpt: { errors: issues.slice(0, 3) } });
         const prev = this.taskStates.get(taskItem.key) || { state: TaskState.PENDING, attempt: 0 };
         this.taskStates.set(taskItem.key, { state: TaskState.RUNNING, startedAt: prev.startedAt, updatedAt: now, attempt: prev.attempt + 1 });
-        return JSON.stringify({ ok: false, errors: issues }, null, 2);
+        const baseResult = { ok: false, errors: issues, currentTask: this.currentTask };
+        const result = this.buildOutput(baseResult, taskItem, 'validation_failed');
+        return JSON.stringify(result, null, 2);
     }
 
     // 获取任务状态与最近事件
@@ -284,7 +476,6 @@ export default class CodingAgent {
     public execute(input: any) {
         // 执行任务
         if(input.action === ACTION_TYPE.EXECUTE_TASK) {
-            this.currentTask = input.currentTask || '';
             return this.executeTask(input);
         }
 

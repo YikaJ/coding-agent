@@ -18,7 +18,7 @@
     "start:http:dist": "MCP_MODE=http node dist/index.cjs",
     "start:stdio": "MCP_MODE=stdio tsx src/index.ts",
     "start:stdio:dist": "MCP_MODE=stdio node dist/index.cjs",
-    "dev": "npx @modelcontextprotocol/inspector",
+    "inspector": "npx @modelcontextprotocol/inspector",
     "dev:http": "MCP_MODE=http PORT=3000 tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest",
