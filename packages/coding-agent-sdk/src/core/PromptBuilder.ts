@@ -32,8 +32,10 @@ export class PromptBuilder {
         - Two scenarios trigger approval:
           1. Task has needApprove=true but NO expected → approval required immediately after task execution
           2. Task has needApprove=true AND expected → approval required after successful validation
-        - When approval is triggered, you MUST STOP and wait for explicit user "同意" or "拒绝".
-        - Do NOT proceed to the next task without receiving approval.
+        - When approval is triggered, you MUST STOP and wait for explicit user approval.
+        - Approval is granted by any positive response: "通过"/"继续"/"好的"/"同意"/"OK"/"Yes"/"approve"/"confirm" etc.
+        - Rejection is indicated by: "拒绝"/"reject"/"no"/"cancel" etc.
+        - Do NOT proceed to the next task without receiving clear approval.
         - The approval is a mandatory workflow control point before task transition.
 
         # Tasks
@@ -75,7 +77,7 @@ export class PromptBuilder {
                 guidance.push('6. After successful validation, wait for user approval before proceeding');
             } else {
                 guidance.push('4. This task requires immediate approval after execution');
-                guidance.push('5. Wait for user to explicitly reply "approve" or "reject"');
+                guidance.push('5. Wait for user approval - any positive response (通过/继续/好的/同意/OK/Yes/approve/confirm) grants approval');
             }
         }
 

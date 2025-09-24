@@ -35,6 +35,10 @@ export class Task {
         return this.config.actionHit || '';
     }
 
+    getAction(): (() => Promise<any> | any) | null {
+        return this.config.action || null;
+    }
+
     getTemplate(): string {
         return this.config.template || '';
     }

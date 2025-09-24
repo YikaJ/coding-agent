@@ -1,10 +1,10 @@
 {
   "name": "@tencent/coding-mcp-servers",
   "version": "1.0.7",
-  "description": "SSV 前端 Coding MCP 服务",
+  "description": "Coding MCP 服务",
   "main": "dist/index.cjs",
   "bin": {
-    "ssv-fe-mcp-servers": "bin/ssv-fe-mcp-servers.cjs"
+    "coding-mcp-servers": "bin/bin.cjs"
   },
   "files": [
     "dist",
@@ -31,8 +31,10 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.18.0",
     "@tencent/coding-agent-sdk": "workspace:*",
+    "@types/fs-extra": "^11.0.4",
     "cheerio": "^1.1.2",
     "execa": "8",
+    "fs-extra": "^11.3.2",
     "node-fetch": "^3.3.2",
     "robots-parser": "^3.0.1",
     "tsx": "^4.20.4"

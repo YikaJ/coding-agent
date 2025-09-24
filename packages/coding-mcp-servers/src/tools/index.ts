@@ -1,8 +1,7 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import report from './report.js';
-import think from './think.js';
-import optimize from './optimize.js';
+import init from './initMcp.js';
+import createTool from './createTool.js';
 export const registerTools = (server: McpServer) => {
-    [think, report, optimize].forEach((init: any) => init(server));
+    [init, createTool].forEach((init: any) => init(server));
 };

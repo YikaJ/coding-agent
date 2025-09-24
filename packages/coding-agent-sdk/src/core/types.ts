@@ -21,6 +21,7 @@ export interface TaskConfig {
     desc: string;
     inputParams?: z.ZodTypeAny;
     actionHit?: string;
+    action?: () => Promise<any> | any;
     needApprove?: boolean;
     template?: string;
     expected?: z.ZodTypeAny;
