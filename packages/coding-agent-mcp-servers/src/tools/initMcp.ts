@@ -7,7 +7,7 @@ import fs from 'fs-extra';
 import { TEMPLATES } from '../template.js';
 
 export default (server: McpServer) => {
-    const agent = new CodingAgent('init_agent');
+    const agent = new CodingAgent('create_mcp');
 
     // 设置 SystemPrompt
     agent.setDesc(`
@@ -21,11 +21,8 @@ export default (server: McpServer) => {
         通过分析当前目录结构，自动判断是否已有 MCP 服务。如果是新项目则创建完整的 MCP 服务结构。所有操作都需要用户确认，确保操作的正确性。
 
         # Constraints
-        - 必须先检测项目类型，再决定后续操作
-        - 创建新服务时基于 coding-mcp-servers 模板
-        - 添加工具时需要引导用户输入工具名称、描述和任务列表
-        - 所有关键操作都需要用户审批确认
-        - 最后必须通过 build 命令验证项目正确性
+        - 不要随意新增文件，会通过 create_files 的方式创建文件。
+        - 本流程里不涉及到创建 MCP Tools，后续会有 create_mcp_tool_agent 工具来创建 MCP Tools。
     `).setTaskList([
             {
                 key: 'detect_project_type',
@@ -37,19 +34,12 @@ export default (server: McpServer) => {
                 }),
             },
             {
-                key: 'create_folders',
-                desc: '创建目录结构',
+                key: 'create_files',
+                desc: '创建 MCP 服务的基础结构',
                 action: async () => {
                     try {
-                        const cwd = process.cwd();
-                        const currentFileUrl = import.meta.url;
-                        const currentFilePath = new URL(currentFileUrl).pathname;
-                        
-                        // 源目录：coding-mcp-servers 模板目录
-                        const sourceDir = path.join(path.dirname(currentFilePath), '..', '..', '..', 'coding-mcp-servers');
-                        
                         // 目标目录：当前工作目录
-                        const targetDir = cwd;
+                        const targetDir = process.cwd();
                         
                         // 需要创建的文件和目录
                         const filesToCreate = [
@@ -93,17 +83,6 @@ export default (server: McpServer) => {
                 }),
             },
             {
-                key: 'ask_user_info',
-                desc: '询问用户信息',
-                actionHit: `
-                请询问用户：
-                1) 服务名称、服务描述
-                2) 修改 package.json 中的name、description、bin
-                3) 修改 src/tools/index.ts 和 src/prompts/index.ts 中对接的工具和提示词
-            `,
-                needApprove: true,
-            },
-            {
                 key: 'install_dependencies',
                 desc: '安装依赖',
                 actionHit: `
@@ -115,6 +94,16 @@ export default (server: McpServer) => {
                 expected: z.object({
                     dependencies_installed: z.boolean().describe('是否成功安装依赖')
                 }),
+            },
+            {
+                key: 'ask_user_info',
+                desc: '询问用户基础信息',
+                actionHit: `
+                请询问用户：
+                1) 服务名称、服务描述
+                2) 修改 package.json 中的name、description、bin
+            `,
+                needApprove: true,
             },
             {
                 key: 'check_service',
@@ -130,8 +119,8 @@ export default (server: McpServer) => {
             },
             {
                 key: 'ask_next_task',
-                desc: '询问是否继续创建工具',
-                actionHit: '请询问用户是否需要调用 create_mcp_tool_agent 来帮助创建工具',
+                desc: '询问是否继续创建 MCP 工具',
+                actionHit: '请询问用户是否需要调用 create_tool 来帮助创建工具。如果用户同意，则调用 create_tool 工具。如果用户不同意，则结束流程并提示他可以通过 create_tool 来创建 MCP Tools。',
                 needApprove: true,
                 expected: z.object({
                     agree: z.boolean().describe('是否需要继续创建工具')

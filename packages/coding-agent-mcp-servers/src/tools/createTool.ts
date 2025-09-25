@@ -5,7 +5,7 @@ import { CodingAgent } from "@tencent/coding-agent-sdk";
 import { TEMPLATES } from '../template.js';
 
 export default (server: McpServer) => {
-    const agent = new CodingAgent('create_mcp_tool_agent');
+    const agent = new CodingAgent('create_tool');
 
     agent.setDesc(`
         # Role

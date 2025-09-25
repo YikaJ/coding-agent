@@ -1,5 +1,11 @@
 # @tencent/coding-mcp-servers
 
+## 0.0.7
+
+### Patch Changes
+
+- test npx
+
 ## 0.0.4
 
 ### Patch Changes
