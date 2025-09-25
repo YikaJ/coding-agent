@@ -1,5 +1,11 @@
 # @tencent/coding-mcp-servers
 
+## 1.0.0
+
+### Major Changes
+
+- first version
+
 ## 0.0.8
 
 ### Patch Changes

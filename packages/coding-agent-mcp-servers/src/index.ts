@@ -29,7 +29,7 @@ async function startStdioMode() {
   });
 
   await mcpServer.connect(transport);
-  console.log('SSV-FE-MCP-SERVERS started in STDIO mode');
+  console.log(`${pkg.name} started in STDIO mode`);
   
   process.on('SIGINT', async () => {
     await transport.close();
