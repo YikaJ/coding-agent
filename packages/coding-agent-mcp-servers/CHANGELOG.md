@@ -1,5 +1,11 @@
 # @tencent/coding-mcp-servers
 
+## 0.0.8
+
+### Patch Changes
+
+- update prompt
+
 ## 0.0.7
 
 ### Patch Changes
