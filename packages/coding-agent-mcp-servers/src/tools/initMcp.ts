@@ -4,6 +4,7 @@ import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { CodingAgent } from "@tencent/coding-agent-sdk";
 import path from 'path';
 import fs from 'fs-extra';
+import { TEMPLATES } from '../template.js';
 
 export default (server: McpServer) => {
     const agent = new CodingAgent('init_agent');
@@ -50,46 +51,37 @@ export default (server: McpServer) => {
                         // 目标目录：当前工作目录
                         const targetDir = cwd;
                         
-                        // 需要复制的文件和目录
-                        const itemsToCopy = [
-                            'bin',
-                            'src/index.ts',
-                            'src/prompts/index.ts',
-                            'src/prompts/_template.ts',
-                            'src/tools/index.ts', 
-                            'src/tools/_template.ts', 
-                            'package.json',
-                            'tsconfig.json',
-                            'tsup.config.ts'
+                        // 需要创建的文件和目录
+                        const filesToCreate = [
+                            { path: 'src/index.ts', content: TEMPLATES.INDEX_TS_TEMPLATE },
+                            { path: 'src/prompts/index.ts', content: TEMPLATES.PROMPTS_INDEX_TEMPLATE },
+                            { path: 'src/tools/index.ts', content: TEMPLATES.TOOLS_INDEX_TEMPLATE },
+                            { path: 'package.json', content: TEMPLATES.PACKAGE_JSON_TEMPLATE },
+                            { path: 'tsconfig.json', content: TEMPLATES.TSCONFIG_JSON_TEMPLATE },
+                            { path: 'tsup.config.ts', content: TEMPLATES.TSUP_CONFIG_TEMPLATE },
+                            { path: 'bin/bin.cjs', content: TEMPLATES.BIN_TEMPLATE }
                         ];
                         
-                        let copiedCount = 0;
+                        let createdCount = 0;
                         const results: string[] = [];
                         
-                        for (const item of itemsToCopy) {
-                            const sourcePath = path.join(sourceDir, item);
-                            const targetPath = path.join(targetDir, item);
+                        for (const file of filesToCreate) {
+                            const targetPath = path.join(targetDir, file.path);
                             
                             try {
-                                const stat = await fs.stat(sourcePath);
+                                // 确保目录存在
+                                await fs.ensureDir(path.dirname(targetPath));
                                 
-                                if (stat.isDirectory()) {
-                                    // 使用 fs-extra 复制目录
-                                    await fs.copy(sourcePath, targetPath);
-                                    copiedCount++;
-                                    results.push(`已复制目录: ${item}`);
-                                } else if (stat.isFile()) {
-                                    // 使用 fs-extra 复制文件（自动创建父目录）
-                                    await fs.copy(sourcePath, targetPath);
-                                    copiedCount++;
-                                    results.push(`已复制文件: ${item}`);
-                                }
+                                // 写入文件内容
+                                await fs.writeFile(targetPath, file.content);
+                                createdCount++;
+                                results.push(`已创建文件: ${file.path}`);
                             } catch (error) {
-                                results.push(`跳过 ${item}: ${error instanceof Error ? error.message : String(error)}`);
+                                results.push(`创建文件失败 ${file.path}: ${error instanceof Error ? error.message : String(error)}`);
                             }
                         }
                         
-                        return `成功复制 ${copiedCount} 个项目到当前目录。\n\n复制结果:\n${results.join('\n')}`;
+                        return `成功创建 ${createdCount} 个文件到当前目录。\n\n创建结果:\n${results.join('\n')}`;
                         
                     } catch (error) {
                         return `复制文件时发生错误: ${error instanceof Error ? error.message : String(error)}`;

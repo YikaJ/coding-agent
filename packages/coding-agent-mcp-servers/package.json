@@ -1,10 +1,10 @@
 {
-  "name": "@tencent/coding-mcp-servers",
-  "version": "1.0.7",
+  "name": "@tencent/coding-agent-mcp-servers",
+  "version": "0.0.6",
   "description": "Coding MCP 服务",
   "main": "dist/index.cjs",
   "bin": {
-    "coding-mcp-servers": "bin/bin.cjs"
+    "coding-agent-mcp-servers": "bin/bin.cjs"
   },
   "files": [
     "dist",
@@ -15,10 +15,7 @@
     "start": "tsx src/index.ts",
     "start:dist": "node dist/index.cjs",
     "inspector": "npx @modelcontextprotocol/inspector",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage"
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "keywords": [
     "mcp",

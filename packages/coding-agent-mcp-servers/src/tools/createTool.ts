@@ -2,12 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import z from "zod";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { CodingAgent } from "@tencent/coding-agent-sdk";
-import fs from "fs-extra";
-import path from "path";
-
-const currentFileUrl = import.meta.url;
-const currentFilePath = new URL(currentFileUrl).pathname;
-const templatePath = path.join(path.dirname(currentFilePath), '_template.ts');
+import { TEMPLATES } from '../template.js';
 
 export default (server: McpServer) => {
     const agent = new CodingAgent('create_mcp_tool_agent');
@@ -57,7 +52,7 @@ export default (server: McpServer) => {
             1. 请在 tools 目录下生成以工具名命名的 .ts 文件，内容参考基于 template 模版进行工具初始化
             2. 请修改 src/tools/index.ts：新增对上述工具文件的 import，并在 registerTools 中加入到初始化数组。
             `,
-            template: fs.readFileSync(templatePath, 'utf-8'),
+            template: TEMPLATES.TOOL_TEMPLATE,
             expected: z.object({
                 tool_file_name: z.string().describe('工具文件名')
             })
