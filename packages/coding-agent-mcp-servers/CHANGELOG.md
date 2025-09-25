@@ -1,5 +1,11 @@
 # @tencent/coding-mcp-servers
 
+## 1.0.2
+
+### Patch Changes
+
+- fix: bin 内容修正
+
 ## 1.0.1
 
 ### Patch Changes
