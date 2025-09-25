@@ -9,7 +9,7 @@
     "start:dist": "pnpm -F coding-mcp-servers start:dist",
     "dev": "pnpm -F coding-agent-sdk dev & pnpm -F coding-mcp-servers dev",
     "dev:sdk": "pnpm -F coding-agent-sdk dev",
-    "inspector": "pnpm -F coding-mcp-servers inspector",
+    "inspector": "pnpm -F coding-agent-mcp-servers inspector",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:watch": "pnpm -r test:watch",
@@ -17,9 +17,9 @@
     "version:check": "changeset status",
     "version:create": "changeset",
     "version:update": "changeset version",
-    "release": "pnpm clean && pnpm build",
-    "publish:coding": "pnpm changeset publish --registry https://tencent-ssv-npm.pkg.coding.net/techinfra/npm_private/",
-    "publish:tencent": "pnpm changeset publish --registry https://mirrors.tencent.com/npm/"
+    "release": "pnpm build",
+    "publish:coding": "npm run release && pnpm changeset publish --registry https://tencent-ssv-npm.pkg.coding.net/techinfra/npm_private/",
+    "publish:tencent": "npm run release && pnpm changeset publish --registry https://mirrors.tencent.com/npm/"
   },
   "keywords": [],
   "author": "",

@@ -1,5 +1,17 @@
 # @tencent/coding-mcp-servers
 
+## 1.0.1
+
+### Patch Changes
+
+- Coding MCP v1.0.1
+
+## 1.0.1
+
+### Patch Changes
+
+- feat: 版本 UPDATE
+
 ## 1.0.0
 
 ### Major Changes

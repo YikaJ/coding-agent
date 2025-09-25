@@ -22,7 +22,7 @@ export default (server: McpServer) => {
 
         # Constraints
         - 不要随意新增文件，会通过 create_files 的方式创建文件。
-        - 本流程里不涉及到创建 MCP Tools，后续会有 create_mcp_tool_agent 工具来创建 MCP Tools。
+        - 本流程里不涉及到创建 MCP Tools，后续会有 create_tool 工具来创建 MCP Tools。
     `).setTaskList([
             {
                 key: 'detect_project_type',

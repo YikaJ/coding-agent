@@ -1,6 +1,6 @@
 {
   "name": "@tencent/coding-agent-mcp-servers",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Coding MCP 服务",
   "main": "dist/index.cjs",
   "bin": {
