@@ -35,6 +35,7 @@ export default (server: McpServer) => {
             直到创建完毕后，再进行下一步。
             `,
             needApprove: true,
+            template: TEMPLATES.TOOL_TEMPLATE,
             expected: z.object({
                 task_list: z.array(z.object({
                     key: z.string(),

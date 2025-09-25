@@ -16,6 +16,9 @@ export class PromptBuilder {
     
     /**
      * 构建系统描述文档
+     * @param systemDescription 系统描述内容
+     * @param taskDescriptions 任务列表描述
+     * @returns 完整的系统描述文档
      */
     buildSystemDesc(systemDescription: string, taskDescriptions: string): string {
         return `
@@ -43,6 +46,12 @@ export class PromptBuilder {
         `;
     }
     
+    /**
+     * 构建任务执行提示词
+     * @param task 任务对象
+     * @param context 上下文信息（暂未使用）
+     * @returns 完整的执行提示词
+     */
     build(task: Task, context: any = {}): string {
         const guidance = this.createGuidance(task);
         
@@ -56,6 +65,11 @@ export class PromptBuilder {
         }
     }
 
+    /**
+     * 创建执行指引
+     * @param task 任务对象
+     * @returns 格式化的执行指引文本
+     */
     private createGuidance(task: Task): string {
         const guidance: string[] = [];
 
@@ -63,7 +77,7 @@ export class PromptBuilder {
         guidance.push('1. Execute the actionHit to collect data that matches the expected schema');
 
         if (task.hasTemplate()) {
-            guidance.push('2. Follow the provided template exactly - treat it as a reference implementation');
+            guidance.push('2. Follow the template provided in the response data exactly - treat it as a reference implementation');
             guidance.push('3. Replace only placeholders with task-specific data');
         }
 
@@ -87,52 +101,101 @@ export class PromptBuilder {
         return guidance.join('\n');
     }
 
+    /**
+     * 构建默认提示词
+     * @param task 任务对象
+     * @param guidance 执行指引
+     * @param context 上下文信息（暂未使用）
+     * @returns 默认类型的提示词
+     */
     private buildDefault(task: Task, guidance: string, context: any): string {
-        return `
-# TASK EXECUTION
-
-## Task: ${task.key}
-${task.description}
-
-## Action Instructions:
-${task.getActionHit()}
-
-${guidance}
-        `;
+        return this.buildPrompt(task, guidance, {
+            title: 'TASK EXECUTION',
+            hasTemplate: false,
+            hasApproval: false
+        });
     }
 
+    /**
+     * 构建带模板的提示词
+     * @param task 任务对象
+     * @param guidance 执行指引
+     * @param context 上下文信息（暂未使用）
+     * @returns 带模板的提示词
+     */
     private buildWithTemplate(task: Task, guidance: string, context: any): string {
-        return `
-# TASK EXECUTION WITH TEMPLATE
+        return this.buildPrompt(task, guidance, {
+            title: 'TASK EXECUTION WITH TEMPLATE',
+            hasTemplate: true,
+            hasApproval: false
+        });
+    }
 
-## Task: ${task.key}
-${task.description}
+    /**
+     * 构建需要审批的提示词
+     * @param task 任务对象
+     * @param guidance 执行指引
+     * @param context 上下文信息（暂未使用）
+     * @returns 需要审批的提示词
+     */
+    private buildWithApproval(task: Task, guidance: string, context: any): string {
+        return this.buildPrompt(task, guidance, {
+            title: 'TASK EXECUTION (APPROVAL REQUIRED)',
+            hasTemplate: false,
+            hasApproval: true
+        });
+    }
+
+    /**
+     * 构建完整的提示词
+     * @param task 任务对象
+     * @param guidance 执行指引
+     * @param options 构建选项
+     * @param options.title 提示词标题
+     * @param options.hasTemplate 是否包含模板
+     * @param options.hasApproval 是否需要审批
+     * @returns 完整的提示词文本
+     */
+    private buildPrompt(task: Task, guidance: string, options: {
+        title: string;
+        hasTemplate: boolean;
+        hasApproval: boolean;
+    }): string {
+        const dataStructure = this.buildDataStructure(task, options.hasTemplate);
+        const actionInstructions = 'Please refer to the \'actionHit\' field in the response data for detailed instructions.';
+        const templateRef = options.hasTemplate 
+            ? '\n## Template Reference:\nPlease refer to the \'template\' field in the response data for the complete template content.\n'
+            : '';
+        const approvalWarning = options.hasApproval
+            ? '\n⚠️ **IMPORTANT**: This task requires user approval before proceeding to the next task.\n'
+            : '';
+
+        return `
+# ${options.title}
+
+${dataStructure}
 
 ## Action Instructions:
-${task.getActionHit()}
-
-## Template to Follow:
-\`\`\`
-${task.getTemplate()}
-\`\`\`
-
-${guidance}
+${actionInstructions}${templateRef}${approvalWarning}${guidance}
         `;
     }
 
-    private buildWithApproval(task: Task, guidance: string, context: any): string {
-        return `
-# TASK EXECUTION (APPROVAL REQUIRED)
+    /**
+     * 构建数据结构说明
+     * @param task 任务对象
+     * @param hasTemplate 是否包含模板字段
+     * @returns 数据结构说明文本
+     */
+    private buildDataStructure(task: Task, hasTemplate: boolean): string {
+        const templateField = hasTemplate 
+            ? '- **template**: Complete template content to follow as reference implementation\n'
+            : '';
 
-## Task: ${task.key}
-${task.description}
-
-## Action Instructions:
-${task.getActionHit()}
-
-⚠️ **IMPORTANT**: This task requires user approval before proceeding to the next task.
-
-${guidance}
-        `;
+        return `## Response Data Structure:
+- **currentTask**: Current task identifier (${task.key})
+- **desc**: Task description (${task.description})
+- **actionHit**: Detailed action instructions to execute${templateField}- **needApprove**: Whether this task requires user approval (${task.requiresApproval()})
+- **expected**: Validation schema for the expected result (if applicable)
+- **prompt**: This guidance text`;
     }
 }
