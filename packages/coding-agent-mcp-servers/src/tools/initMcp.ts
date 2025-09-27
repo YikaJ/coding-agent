@@ -21,8 +21,8 @@ export default (server: McpServer) => {
         通过分析当前目录结构，自动判断是否已有 MCP 服务。如果是新项目则创建完整的 MCP 服务结构。所有操作都需要用户确认，确保操作的正确性。
 
         # Constraints
-        - 不要随意新增文件，会通过 create_files 的方式创建文件。
-        - 本流程里不涉及到创建 MCP Tools，后续会有 create_tool 工具来创建 MCP Tools。
+        - ** MUST：本流程除了 create_files 任务外，不允许随意修改文件。 **
+        - ** MUST：本流程不允许修改 tools 目录和 prompts 目录。 **
     `).setTaskList([
             {
                 key: 'detect_project_type',
@@ -36,6 +36,7 @@ export default (server: McpServer) => {
             {
                 key: 'create_files',
                 desc: '创建 MCP 服务的基础结构',
+                actionHit: '不需要再做任何代码修改和文件修改。请直接进入到下一步任务 install_dependencies。',
                 action: async () => {
                     try {
                         // 目标目录：当前工作目录

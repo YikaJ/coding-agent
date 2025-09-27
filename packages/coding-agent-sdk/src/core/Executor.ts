@@ -84,7 +84,7 @@ export class TaskExecutor {
             // 更新状态
             this.stateManager.transitionTo(task.key, TaskStateEnum.RUNNING);
 
-            // 构建提示词（无论是否有 action 函数都需要）
+            // 构建提示词
             const prompt = this.promptBuilder.build(task);
 
             // 构建基础结果结构
@@ -94,49 +94,30 @@ export class TaskExecutor {
                 template: task.getTemplate(),
                 needApprove: task.requiresApproval(),
                 expected: task.getValidationSchema() ? this.schemaToJson(task.getValidationSchema()!) : undefined,
-                prompt
+                prompt,
+                actionHit: task.getActionHit()
             };
 
-            // 检查是否有 action 函数
+            // 执行 action 函数（如果有的话）
+            let actionResult: any = undefined;
             const action = task.getAction();
             if (action) {
-                try {
-                    // 直接执行 action 函数
-                    const actionResult = await action();
-                    
-                    // 如果任务不需要审批，直接标记为完成
-                    if (!task.requiresApproval()) {
-                        this.stateManager.transitionTo(task.key, TaskStateEnum.COMPLETED);
-                    }
-                    
-                    // 返回包含 actionResult 的结果
-                    return {
-                        success: true,
-                        data: {
-                            ...baseResult,
-                            actionResult: actionResult
-                        }
-                    };
-                } catch (actionError) {
-                    // action 执行失败
-                    return {
-                        success: false,
-                        error: `Action execution failed: ${actionError instanceof Error ? actionError.message : String(actionError)}`
-                    };
+                actionResult = await action();
+                
+                // 如果任务不需要审批，直接标记为完成
+                if (!task.requiresApproval()) {
+                    this.stateManager.transitionTo(task.key, TaskStateEnum.COMPLETED);
                 }
             }
 
-            // 如果没有 action 函数，按原有逻辑处理
-            // 构建结果
-            const result: TaskResult = {
+            // 构建最终结果
+            return {
                 success: true,
                 data: {
                     ...baseResult,
-                    actionHit: task.getActionHit()
+                    ...(actionResult !== undefined && { actionResult })
                 }
             };
-
-            return result;
 
         } catch (error) {
             return {
