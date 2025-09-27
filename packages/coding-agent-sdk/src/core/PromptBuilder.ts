@@ -1,9 +1,11 @@
 import { Task } from './Task.js';
+import { TemplateProcessor } from './TemplateProcessor.js';
 
 /**
  * 提示词构建器 - 统一管理所有 Prompt
  */
 export class PromptBuilder {
+    constructor(private templateProcessor: TemplateProcessor) {}
     
     /**
      * 参数描述文本 - 统一管理
@@ -49,19 +51,18 @@ export class PromptBuilder {
     /**
      * 构建任务执行提示词
      * @param task 任务对象
-     * @param context 上下文信息（暂未使用）
      * @returns 完整的执行提示词
      */
-    build(task: Task, context: any = {}): string {
+    build(task: Task): string {
         const guidance = this.createGuidance(task);
         
         // 选择模板
         if (task.hasTemplate()) {
-            return this.buildWithTemplate(task, guidance, context);
+            return this.buildWithTemplate(task, guidance);
         } else if (task.requiresApproval()) {
-            return this.buildWithApproval(task, guidance, context);
+            return this.buildWithApproval(task, guidance);
         } else {
-            return this.buildDefault(task, guidance, context);
+            return this.buildDefault(task, guidance);
         }
     }
 
@@ -71,44 +72,79 @@ export class PromptBuilder {
      * @returns 格式化的执行指引文本
      */
     private createGuidance(task: Task): string {
-        const guidance: string[] = [];
+        const guidanceSteps = this.buildGuidanceSteps(task);
+        
+        return [
+            '# EXECUTION GUIDANCE:',
+            ...guidanceSteps,
+            '',
+            'IMPORTANT: Do not proceed to next task without completing all required steps!'
+        ].join('\n');
+    }
 
-        guidance.push('# EXECUTION GUIDANCE:');
-        guidance.push('1. Execute the actionHit to collect data that matches the expected schema');
+    /**
+     * 构建指导步骤
+     * 
+     * 根据任务的不同特性动态生成执行指导步骤，步骤按逻辑顺序排列：
+     * 1. 基础执行步骤（始终存在）
+     * 2. 模板相关步骤（当任务有模板时）
+     * 3. 验证相关步骤（当任务需要验证时）
+     * 4. 审批相关步骤（当任务需要审批时）
+     * 
+     * 步骤编号使用 stepNumber++ 自动递增，确保连续性和一致性。
+     * 
+     * @param task 任务对象，包含任务配置和特性信息
+     * @returns 格式化的步骤列表，每个步骤都有序号
+     */
+    private buildGuidanceSteps(task: Task): string[] {
+        const steps: string[] = [];
+        let stepNumber = 1;
 
+        // ===== 基础执行步骤 =====
+        // 所有任务都必须执行的基础步骤
+        steps.push(`${stepNumber++}. Execute the actionHit to collect data that matches the expected schema`);
+
+        // ===== 模板相关步骤 =====
+        // 当任务配置了模板时，添加模板相关的指导步骤
         if (task.hasTemplate()) {
-            guidance.push('2. Follow the template provided in the response data exactly - treat it as a reference implementation');
-            guidance.push('3. Replace only placeholders with task-specific data');
+            // 模板使用指导
+            steps.push(`${stepNumber++}. Follow the template provided in the response data exactly - treat it as a reference implementation`);
+            steps.push(`${stepNumber++}. Replace only placeholders with task-specific data`);
+            
         }
 
+        // ===== 验证相关步骤 =====
+        // 当任务配置了验证模式时，添加验证相关的指导步骤
         if (task.isValidationRequired()) {
-            guidance.push('4. MUST call action=validate_submit_result with your structured result');
-            guidance.push('5. Your result must conform to the expected schema structure provided');
+            // 验证调用指导
+            steps.push(`${stepNumber++}. MUST call action=validate_submit_result with your structured result`);
+            // 验证格式要求
+            steps.push(`${stepNumber++}. Your result must conform to the expected schema structure provided`);
         }
 
+        // ===== 审批相关步骤 =====
+        // 当任务需要用户审批时，添加审批相关的指导步骤
         if (task.requiresApproval()) {
             if (task.isValidationRequired()) {
-                guidance.push('6. After successful validation, wait for user approval before proceeding');
+                // 有验证的审批：先验证，后审批
+                steps.push(`${stepNumber++}. After successful validation, wait for user approval before proceeding`);
             } else {
-                guidance.push('4. This task requires immediate approval after execution');
-                guidance.push('5. Wait for user approval - any positive response (通过/继续/好的/同意/OK/Yes/approve/confirm) grants approval');
+                // 无验证的审批：直接审批
+                steps.push(`${stepNumber++}. This task requires immediate approval after execution`);
+                steps.push(`${stepNumber++}. Wait for user approval - any positive response (通过/继续/好的/同意/OK/Yes/approve/confirm) grants approval`);
             }
         }
 
-        guidance.push('');
-        guidance.push('IMPORTANT: Do not proceed to next task without completing all required steps!');
-
-        return guidance.join('\n');
+        return steps;
     }
 
     /**
      * 构建默认提示词
      * @param task 任务对象
      * @param guidance 执行指引
-     * @param context 上下文信息（暂未使用）
      * @returns 默认类型的提示词
      */
-    private buildDefault(task: Task, guidance: string, context: any): string {
+    private buildDefault(task: Task, guidance: string): string {
         return this.buildPrompt(task, guidance, {
             title: 'TASK EXECUTION',
             hasTemplate: false,
@@ -120,10 +156,9 @@ export class PromptBuilder {
      * 构建带模板的提示词
      * @param task 任务对象
      * @param guidance 执行指引
-     * @param context 上下文信息（暂未使用）
      * @returns 带模板的提示词
      */
-    private buildWithTemplate(task: Task, guidance: string, context: any): string {
+    private buildWithTemplate(task: Task, guidance: string): string {
         return this.buildPrompt(task, guidance, {
             title: 'TASK EXECUTION WITH TEMPLATE',
             hasTemplate: true,
@@ -135,10 +170,9 @@ export class PromptBuilder {
      * 构建需要审批的提示词
      * @param task 任务对象
      * @param guidance 执行指引
-     * @param context 上下文信息（暂未使用）
      * @returns 需要审批的提示词
      */
-    private buildWithApproval(task: Task, guidance: string, context: any): string {
+    private buildWithApproval(task: Task, guidance: string): string {
         return this.buildPrompt(task, guidance, {
             title: 'TASK EXECUTION (APPROVAL REQUIRED)',
             hasTemplate: false,
@@ -169,6 +203,7 @@ export class PromptBuilder {
         const approvalWarning = options.hasApproval
             ? '\n⚠️ **IMPORTANT**: This task requires user approval before proceeding to the next task.\n'
             : '';
+
 
         return `
 # ${options.title}
