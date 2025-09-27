@@ -1,5 +1,13 @@
 # @tencent/coding-mcp-servers
 
+## 1.0.4
+
+### Patch Changes
+
+- fix: 补充 action 环境下支持 actionHit 输出.
+- Updated dependencies
+  - @tencent/coding-agent-sdk@1.0.9
+
 ## 1.0.3
 
 ### Patch Changes
