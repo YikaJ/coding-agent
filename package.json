@@ -18,8 +18,8 @@
     "version:create": "changeset",
     "version:update": "changeset version",
     "release": "pnpm build",
-    "publish:coding": "npm run release && pnpm changeset publish --registry https://tencent-ssv-npm.pkg.coding.net/techinfra/npm_private/",
-    "publish:tencent": "npm run release && pnpm changeset publish --registry https://mirrors.tencent.com/npm/"
+    "publish:coding": "pnpm changeset publish --registry https://tencent-ssv-npm.pkg.coding.net/techinfra/npm_private/",
+    "publish:tencent": "pnpm changeset publish --registry https://mirrors.tencent.com/npm/"
   },
   "keywords": [],
   "author": "",
