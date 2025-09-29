@@ -8,7 +8,7 @@
 .
 ├── packages/
 │   ├── coding-agent-sdk/     # 编排/契约层 SDK
-│   └── coding-mcp-servers/   # MCP 服务实现
+│   └── coding-agent-mcp-servers/   # MCP 服务实现
 ├── pnpm-workspace.yaml       # pnpm 工作空间配置
 └── package.json              # 根配置文件
 ```

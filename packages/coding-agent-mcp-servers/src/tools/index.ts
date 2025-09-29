@@ -2,6 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import init from './initMcp.js';
 import createTool from './createTool.js';
+import debug from './debugger.js';
 export const registerTools = (server: McpServer) => {
-    [init, createTool].forEach((init: any) => init(server));
+    [init, createTool, debug].forEach((init: any) => init(server));
 };

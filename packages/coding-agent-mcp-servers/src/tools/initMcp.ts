@@ -101,10 +101,16 @@ export default (server: McpServer) => {
                 desc: '询问用户基础信息',
                 actionHit: `
                 请询问用户：
-                1) 服务名称、服务描述
-                2) 修改 package.json 中的name、description、bin
+                1. 服务名称、服务描述
+                2. 修改 package.json 中的name、description、bin
+                3. 修改 src/index.ts 中的 McpServer 的 name 字段
             `,
                 needApprove: true,
+                expected: z.object({
+                    package_name: z.string().describe('修改后的 package_name'),
+                    bin: z.string().describe('修改后的 bin'),
+                    name: z.string().describe('修改后的 name'),
+                }),
             },
             {
                 key: 'check_service',

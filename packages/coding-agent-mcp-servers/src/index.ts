@@ -7,7 +7,7 @@ import { SetLevelRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 const createServer = () => {
   const server = new McpServer({
-    name: 'SSV-FE-MCP-SERVERS',
+    name: 'Coding-Agent-MCP-SERVERS',
     version: pkg.version as string,
   }, { capabilities: { logging: {} } });
 

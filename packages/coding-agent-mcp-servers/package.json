@@ -11,6 +11,7 @@
     "bin"
   ],
   "scripts": {
+    "dev": "tsup --watch",
     "build": "tsup",
     "start": "tsx src/index.ts",
     "start:dist": "node dist/index.cjs",
