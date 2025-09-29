@@ -1,5 +1,11 @@
 # @tencent/coding-mcp-servers
 
+## 1.0.5
+
+### Patch Changes
+
+- add debug_mcp tool
+
 ## 1.0.4
 
 ### Patch Changes
