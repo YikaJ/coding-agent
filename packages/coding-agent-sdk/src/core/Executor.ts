@@ -1,6 +1,7 @@
 import { Task, TaskRepository } from './Task.js';
 import { StateManager } from './State.js';
 import { PromptBuilder } from './PromptBuilder.js';
+import { TemplateProcessor } from './TemplateProcessor.js';
 import { TaskStateEnum, ActionInput, TaskResult, ValidationResult } from './types.js';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 
@@ -63,12 +64,17 @@ export class ValidationService {
  * 任务执行器 - 核心执行逻辑
  */
 export class TaskExecutor {
+    private templateProcessor: TemplateProcessor;
+    private promptBuilder: PromptBuilder;
+
     constructor(
         private stateManager: StateManager,
-        private promptBuilder: PromptBuilder,
         private validationService: ValidationService,
         private taskRepository: TaskRepository
-    ) {}
+    ) {
+        this.templateProcessor = new TemplateProcessor(this.taskRepository);
+        this.promptBuilder = new PromptBuilder(this.templateProcessor);
+    }
 
     async executeTask(taskKey?: string): Promise<TaskResult> {
         try {
@@ -87,15 +93,15 @@ export class TaskExecutor {
             // 构建提示词
             const prompt = this.promptBuilder.build(task);
 
-            // 构建基础结果结构
+            // 构建基础结果结构（使用处理后的模板参数）
             const baseResult = {
                 currentTask: task.key,
-                desc: task.description,
-                template: task.getTemplate(),
+                desc: this.templateProcessor.processTemplate(task.description),
+                template: this.templateProcessor.processTemplate(task.getTemplate()),
                 needApprove: task.requiresApproval(),
                 expected: task.getValidationSchema() ? this.schemaToJson(task.getValidationSchema()!) : undefined,
                 prompt,
-                actionHit: task.getActionHit()
+                actionHit: this.templateProcessor.processTemplate(task.getActionHit())
             };
 
             // 执行 action 函数（如果有的话）
@@ -136,6 +142,9 @@ export class TaskExecutor {
         const validationResult = this.validationService.validate(task, result);
 
         if (validationResult.isValid) {
+            // 存储验证结果到任务仓库
+            this.taskRepository.setTaskResult(taskKey, validationResult.data);
+            
             // 如果不需要审批，直接标记为完成
             if (!task.requiresApproval()) {
                 this.stateManager.transitionTo(taskKey, TaskStateEnum.COMPLETED);
@@ -148,7 +157,10 @@ export class TaskExecutor {
                 ok: true,
                 currentTask: taskKey,
                 validation: validationResult,
-                nextTask: nextTask ? { key: nextTask.key, desc: nextTask.description } : null,
+                nextTask: nextTask ? { 
+                    key: nextTask.key, 
+                    desc: this.templateProcessor.processTemplate(nextTask.description) 
+                } : null,
                 needsApproval: task.requiresApproval()
             };
         } else {
@@ -193,5 +205,21 @@ export class TaskExecutor {
             console.warn('Schema conversion failed:', error);
             return { type: 'object', description: 'Schema conversion not available' };
         }
+    }
+
+    /**
+     * 获取模板处理器
+     * @returns 模板处理器实例
+     */
+    getTemplateProcessor(): TemplateProcessor {
+        return this.templateProcessor;
+    }
+
+    /**
+     * 获取任务仓库
+     * @returns 任务仓库实例
+     */
+    getTaskRepository(): TaskRepository {
+        return this.taskRepository;
     }
 }

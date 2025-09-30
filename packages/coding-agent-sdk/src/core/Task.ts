@@ -42,14 +42,16 @@ export class Task {
     getTemplate(): string {
         return this.config.template || '';
     }
+
 }
 
 /**
- * 任务仓库 - 简单的内存存储
+ * 任务仓库 - 管理任务和任务结果
  */
 export class TaskRepository {
     private tasks: Map<string, Task> = new Map();
     private taskOrder: string[] = [];
+    private taskResults: Map<string, any> = new Map();
 
     saveAll(taskConfigs: TaskConfig[]): void {
         this.tasks.clear();
@@ -82,5 +84,54 @@ export class TaskRepository {
             return this.tasks.get(nextKey) || null;
         }
         return null;
+    }
+
+    // 任务结果管理
+    setTaskResult(taskKey: string, data: any): void {
+        this.taskResults.set(taskKey, data);
+    }
+
+    getTaskResult(taskKey: string): any {
+        return this.taskResults.get(taskKey);
+    }
+
+    hasTaskResult(taskKey: string): boolean {
+        return this.taskResults.has(taskKey);
+    }
+
+    getAllTaskResults(): Map<string, any> {
+        return new Map(this.taskResults);
+    }
+
+    clearTaskResults(): void {
+        this.taskResults.clear();
+    }
+
+    // 嵌套属性访问
+    getNestedProperty(taskKey: string, propertyPath: string): any {
+        const taskData = this.getTaskResult(taskKey);
+        if (!taskData) {
+            return undefined;
+        }
+
+        return this.getNestedValue(taskData, propertyPath);
+    }
+
+    private getNestedValue(obj: any, path: string): any {
+        if (!obj || typeof obj !== 'object') {
+            return undefined;
+        }
+
+        const keys = path.split('.');
+        let current = obj;
+
+        for (const key of keys) {
+            if (current === null || current === undefined || typeof current !== 'object') {
+                return undefined;
+            }
+            current = current[key];
+        }
+
+        return current;
     }
 }
