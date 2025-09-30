@@ -42,12 +42,13 @@ export default (server: McpServer) => {
                 1. 在 MCP 项目根目录启动开发模式（执行 npm run dev）。
                 2. 以非交互提示说明：该命令通常常驻，请在单独终端窗口中运行保持监听；如需退出再重启。
                 3. 校验脚本是否存在（读取 package.json scripts），若缺失则提示如何添加例如 "dev": "tsup --watch"。
-                4. 输出建议：当源码变更后，无需重新 link，链接的全局命令将指向最新构建/运行时输出。
+                4. 检查 dist 目录里是否有构建产物。
                 `,
                 needApprove: false,
                 expected: z.object({
                     script_exists: z.boolean().describe('是否存在 dev 脚本'),
-                    recommended_cmd: z.string().describe('建议执行的开发命令，如 npm run dev')
+                    recommended_cmd: z.string().describe('建议执行的开发命令，如 npm run dev'),
+                    dist_exists: z.boolean().describe('dist 目录里是否有构建产物'),
                 }).strict(),
             },
             {
