@@ -1,6 +1,5 @@
 import { Task, TaskRepository } from './Task.js';
 import { PromptBuilder } from './PromptBuilder.js';
-import { TemplateProcessor } from './TemplateProcessor.js';
 import { TaskStateEnum, ActionInput, TaskResult, ValidationResult } from './types.js';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 
@@ -63,15 +62,13 @@ export class ValidationService {
  * 任务执行器 - 核心执行逻辑
  */
 export class TaskExecutor {
-    private templateProcessor: TemplateProcessor;
     private promptBuilder: PromptBuilder;
 
     constructor(
         private validationService: ValidationService,
         private taskRepository: TaskRepository
     ) {
-        this.templateProcessor = new TemplateProcessor(this.taskRepository);
-        this.promptBuilder = new PromptBuilder(this.templateProcessor);
+        this.promptBuilder = new PromptBuilder();
     }
 
     async executeTask(taskKey?: string): Promise<TaskResult> {
@@ -88,25 +85,24 @@ export class TaskExecutor {
             // 更新状态
             this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.RUNNING);
 
-            // 构建提示词
-            const prompt = this.promptBuilder.build(task);
-
-            // 构建基础结果结构（使用处理后的模板参数）
+            // 构建提示词和结果结构（传入之前任务的结果）
+            const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+            const prompt = this.promptBuilder.build(task, expectedParams);
             const baseResult = {
                 currentTask: task.key,
-                desc: this.templateProcessor.processTemplate(task.description),
-                template: this.templateProcessor.processTemplate(task.getTemplate()),
+                desc: task.getDescription(expectedParams),
+                template: task.getTemplate(expectedParams),
                 needApprove: task.requiresApproval(),
                 expected: task.getValidationSchema() ? this.schemaToJson(task.getValidationSchema()!) : undefined,
                 prompt,
-                actionHit: this.templateProcessor.processTemplate(task.getActionHit())
+                actionHit: task.getActionHit(expectedParams)
             };
 
             // 执行 action 函数（如果有的话）
             let actionResult: any = undefined;
             const action = task.getAction();
             if (action) {
-                actionResult = await action();
+                actionResult = await task.executeAction(expectedParams);
                 
                 // 如果任务不需要审批，直接标记为完成
                 if (!task.requiresApproval()) {
@@ -157,7 +153,7 @@ export class TaskExecutor {
                 validation: validationResult,
                 nextTask: nextTask ? { 
                     key: nextTask.key, 
-                    desc: this.templateProcessor.processTemplate(nextTask.description) 
+                    desc: nextTask.getDescription(this.taskRepository.getAllTaskResultsAsRecord())
                 } : null,
                 needsApproval: task.requiresApproval()
             };
@@ -176,11 +172,12 @@ export class TaskExecutor {
         const statistics = this.taskRepository.getStatistics();
         const tasks = this.taskRepository.findAll();
 
+        const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
         const taskStates = tasks.map(task => {
             const state = allStates.get(task.key);
             return {
                 taskKey: task.key,
-                description: task.description,
+                description: task.getDescription(expectedParams),
                 state: state ? {
                     taskKey: task.key,
                     state: state.state,
@@ -203,14 +200,6 @@ export class TaskExecutor {
             console.warn('Schema conversion failed:', error);
             return { type: 'object', description: 'Schema conversion not available' };
         }
-    }
-
-    /**
-     * 获取模板处理器
-     * @returns 模板处理器实例
-     */
-    getTemplateProcessor(): TemplateProcessor {
-        return this.templateProcessor;
     }
 
     /**

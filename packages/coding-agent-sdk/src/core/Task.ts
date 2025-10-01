@@ -39,13 +39,11 @@ export class TaskState {
  */
 export class Task {
     public readonly key: string;
-    public readonly description: string;
     public readonly config: TaskConfig;
     private currentState: TaskState;
 
     constructor(config: TaskConfig, initialState: TaskStateEnum = TaskStateEnum.PENDING) {
         this.key = config.key;
-        this.description = config.desc;
         this.config = config;
         this.currentState = new TaskState(initialState, {
             startedAt: initialState === TaskStateEnum.RUNNING ? Date.now() : undefined
@@ -68,16 +66,41 @@ export class Task {
         return this.config.expected || null;
     }
 
-    getActionHit(): string {
-        return this.config.actionHit || '';
+    getActionHit(expectedParams: Record<string, any>): string {
+        const actionHit = this.config.actionHit;
+        if (typeof actionHit === 'function') {
+            return actionHit(expectedParams);
+        }
+        return actionHit || '';
     }
 
-    getAction(): (() => Promise<any> | any) | null {
+    getAction(): ((expectedParams: Record<string, any>) => Promise<any> | any) | null {
         return this.config.action || null;
     }
 
-    getTemplate(): string {
-        return this.config.template || '';
+    executeAction(expectedParams: Record<string, any>): Promise<any> | any {
+        const action = this.config.action;
+        if (!action) {
+            return undefined;
+        }
+        
+        return action(expectedParams);
+    }
+
+    getTemplate(expectedParams: Record<string, any>): string {
+        const template = this.config.template;
+        if (typeof template === 'function') {
+            return template(expectedParams);
+        }
+        return template || '';
+    }
+
+    getDescription(expectedParams: Record<string, any>): string {
+        const desc = this.config.desc;
+        if (typeof desc === 'function') {
+            return desc(expectedParams);
+        }
+        return desc;
     }
 
     // 状态管理方法
@@ -206,6 +229,15 @@ export class TaskRepository {
 
     getAllTaskResults(): Map<string, any> {
         return new Map(this.taskResults);
+    }
+
+    getAllTaskResultsAsRecord(): Record<string, any> {
+        const record: Record<string, any> = {};
+        this.taskResults.forEach((taskResult, taskKey) => {
+            // 直接以 taskKey 作为 namespace，保持原始结构
+            record[taskKey] = taskResult;
+        });
+        return record;
     }
 
     clearTaskResults(): void {

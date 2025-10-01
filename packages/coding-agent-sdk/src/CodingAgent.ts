@@ -121,8 +121,9 @@ export class CodingAgent {
     private getTaskDescriptions(): string {
         try {
             const tasks = this.taskRepository.findAll();
+            const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
             return tasks.map(task => 
-                `- ${task.key}: （${task.description}）`
+                `- ${task.key}: （${task.getDescription(expectedParams)}）`
             ).join('\n');
         } catch {
             return '- No tasks configured';

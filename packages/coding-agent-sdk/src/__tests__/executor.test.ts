@@ -39,7 +39,7 @@ describe('TaskExecutor', () => {
       },
       {
         key: 'step2',
-        desc: 'Second uses ${step1.ok}',
+        desc: (expectedParams: Record<string, any>) => `Second uses ${expectedParams['step1']?.ok || 'unknown'}`,
         actionHit: 'Use previous',
         needApprove: true
       }
@@ -98,11 +98,10 @@ describe('TaskExecutor', () => {
     warnSpy.mockRestore();
   });
 
-  test('getTemplateProcessor/getTaskRepository accessors', () => {
+  test('getTaskRepository accessor', () => {
     const repo = new TaskRepository();
     repo.saveAll([{ key: 'a', desc: 'A' }]);
     const ex = new TaskExecutor(new ValidationService(), repo);
-    expect(ex.getTemplateProcessor()).toBeTruthy();
     expect(ex.getTaskRepository()).toBe(repo);
   });
 });

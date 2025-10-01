@@ -18,12 +18,12 @@ export enum ACTION_TYPE {
 // 任务配置
 export interface TaskConfig {
     key: string;
-    desc: string;
+    desc: string | ((expectedParams: Record<string, any>) => string);
     inputParams?: z.ZodTypeAny;
-    actionHit?: string;
-    action?: () => Promise<any> | any;
+    actionHit?: string | ((expectedParams: Record<string, any>) => string);
+    action?: (expectedParams: Record<string, any>) => Promise<any> | any;
     needApprove?: boolean;
-    template?: string;
+    template?: string | ((expectedParams: Record<string, any>) => string);
     expected?: z.ZodTypeAny;
     tools?: string[];
 }

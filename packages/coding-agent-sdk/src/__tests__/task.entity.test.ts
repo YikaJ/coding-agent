@@ -16,8 +16,10 @@ describe('Task (core)', () => {
       tools: ['x']
     });
 
+    const mockExpectedParams = {};
+    
     expect(task.key).toBe('t-full');
-    expect(task.description).toBe('Full featured task');
+    expect(task.getDescription(mockExpectedParams)).toBe('Full featured task');
 
     // flags
     expect(task.isValidationRequired()).toBe(true);
@@ -26,25 +28,26 @@ describe('Task (core)', () => {
 
     // getters
     expect(task.getValidationSchema()).toBe(schema);
-    expect(task.getActionHit()).toBe('Do something');
+    expect(task.getActionHit(mockExpectedParams)).toBe('Do something');
     expect(task.getAction()).toBe(action);
-    expect(task.getTemplate()).toBe('Hello ${prev.name}');
+    expect(task.getTemplate(mockExpectedParams)).toBe('Hello ${prev.name}');
   });
 
   test('constructs with minimal config and defaults behave correctly', () => {
     const task = new Task({ key: 't-min', desc: 'Minimal' });
+    const mockExpectedParams = {};
 
     expect(task.key).toBe('t-min');
-    expect(task.description).toBe('Minimal');
+    expect(task.getDescription(mockExpectedParams)).toBe('Minimal');
 
     expect(task.isValidationRequired()).toBe(false);
     expect(task.requiresApproval()).toBe(false);
     expect(task.hasTemplate()).toBe(false);
 
     expect(task.getValidationSchema()).toBeNull();
-    expect(task.getActionHit()).toBe('');
+    expect(task.getActionHit(mockExpectedParams)).toBe('');
     expect(task.getAction()).toBeNull();
-    expect(task.getTemplate()).toBe('');
+    expect(task.getTemplate(mockExpectedParams)).toBe('');
   });
 });
 
