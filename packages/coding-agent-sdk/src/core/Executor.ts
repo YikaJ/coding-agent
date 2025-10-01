@@ -1,5 +1,4 @@
 import { Task, TaskRepository } from './Task.js';
-import { StateManager } from './State.js';
 import { PromptBuilder } from './PromptBuilder.js';
 import { TemplateProcessor } from './TemplateProcessor.js';
 import { TaskStateEnum, ActionInput, TaskResult, ValidationResult } from './types.js';
@@ -68,7 +67,6 @@ export class TaskExecutor {
     private promptBuilder: PromptBuilder;
 
     constructor(
-        private stateManager: StateManager,
         private validationService: ValidationService,
         private taskRepository: TaskRepository
     ) {
@@ -88,7 +86,7 @@ export class TaskExecutor {
             }
 
             // 更新状态
-            this.stateManager.transitionTo(task.key, TaskStateEnum.RUNNING);
+            this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.RUNNING);
 
             // 构建提示词
             const prompt = this.promptBuilder.build(task);
@@ -112,7 +110,7 @@ export class TaskExecutor {
                 
                 // 如果任务不需要审批，直接标记为完成
                 if (!task.requiresApproval()) {
-                    this.stateManager.transitionTo(task.key, TaskStateEnum.COMPLETED);
+                    this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.COMPLETED);
                 }
             }
 
@@ -147,7 +145,7 @@ export class TaskExecutor {
             
             // 如果不需要审批，直接标记为完成
             if (!task.requiresApproval()) {
-                this.stateManager.transitionTo(taskKey, TaskStateEnum.COMPLETED);
+                this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.COMPLETED);
             }
 
             // 获取下一个任务信息
@@ -174,8 +172,8 @@ export class TaskExecutor {
     }
 
     getStatus(): any {
-        const allStates = this.stateManager.getAllStates();
-        const statistics = this.stateManager.getStatistics();
+        const allStates = this.taskRepository.getAllTaskStates();
+        const statistics = this.taskRepository.getStatistics();
         const tasks = this.taskRepository.findAll();
 
         const taskStates = tasks.map(task => {
@@ -184,7 +182,7 @@ export class TaskExecutor {
                 taskKey: task.key,
                 description: task.description,
                 state: state ? {
-                    taskKey: state.taskKey,
+                    taskKey: task.key,
                     state: state.state,
                     metadata: state.metadata
                 } : { state: 'PENDING', metadata: {} }

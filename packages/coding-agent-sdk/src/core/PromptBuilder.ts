@@ -5,7 +5,7 @@ import { TemplateProcessor } from './TemplateProcessor.js';
  * 提示词构建器 - 统一管理所有 Prompt
  */
 export class PromptBuilder {
-    constructor(private templateProcessor: TemplateProcessor) {}
+    constructor(private templateProcessor?: TemplateProcessor) {}
     
     /**
      * 参数描述文本 - 统一管理

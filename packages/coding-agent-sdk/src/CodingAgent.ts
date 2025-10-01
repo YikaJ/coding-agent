@@ -1,6 +1,5 @@
 import z from "zod";
 import { TaskRepository } from './core/Task.js';
-import { StateManager } from './core/State.js';
 import { PromptBuilder } from './core/PromptBuilder.js';
 import { TaskExecutor, ValidationService } from './core/Executor.js';
 import { ACTION_TYPE, ActionInput, TaskConfig } from './core/types.js';
@@ -21,13 +20,10 @@ export class CodingAgent {
         
         // 创建核心组件
         this.taskRepository = new TaskRepository();
-        const stateManager = new StateManager();
         this.promptBuilder = new PromptBuilder();
         const validationService = new ValidationService();
         
         this.executor = new TaskExecutor(
-            stateManager,
-            this.promptBuilder,
             validationService,
             this.taskRepository
         );

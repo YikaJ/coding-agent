@@ -1,18 +1,55 @@
 import z from "zod";
-import { TaskConfig } from './types.js';
+import { TaskConfig, TaskStateEnum } from './types.js';
 
 /**
- * 任务类 - 简化版本，包含核心功能
+ * 任务状态值对象
+ */
+export class TaskState {
+    constructor(
+        public readonly state: TaskStateEnum,
+        public readonly metadata: Record<string, any> = {}
+    ) {}
+
+    transition(newState: TaskStateEnum): TaskState {
+        return new TaskState(newState, {
+            ...this.metadata,
+            updatedAt: Date.now()
+        });
+    }
+
+    isCompleted(): boolean {
+        return this.state === TaskStateEnum.COMPLETED;
+    }
+
+    isRunning(): boolean {
+        return this.state === TaskStateEnum.RUNNING;
+    }
+
+    isPending(): boolean {
+        return this.state === TaskStateEnum.PENDING;
+    }
+
+    isFailed(): boolean {
+        return this.state === TaskStateEnum.FAILED;
+    }
+}
+
+/**
+ * 任务聚合根 - 包含状态管理
  */
 export class Task {
     public readonly key: string;
     public readonly description: string;
     public readonly config: TaskConfig;
+    private currentState: TaskState;
 
-    constructor(config: TaskConfig) {
+    constructor(config: TaskConfig, initialState: TaskStateEnum = TaskStateEnum.PENDING) {
         this.key = config.key;
         this.description = config.desc;
         this.config = config;
+        this.currentState = new TaskState(initialState, {
+            startedAt: initialState === TaskStateEnum.RUNNING ? Date.now() : undefined
+        });
     }
 
     isValidationRequired(): boolean {
@@ -43,10 +80,39 @@ export class Task {
         return this.config.template || '';
     }
 
+    // 状态管理方法
+    getCurrentState(): TaskState {
+        return this.currentState;
+    }
+
+    transitionTo(newState: TaskStateEnum): void {
+        this.currentState = this.currentState.transition(newState);
+    }
+
+    isCompleted(): boolean {
+        return this.currentState.isCompleted();
+    }
+
+    isRunning(): boolean {
+        return this.currentState.isRunning();
+    }
+
+    isPending(): boolean {
+        return this.currentState.isPending();
+    }
+
+    isFailed(): boolean {
+        return this.currentState.isFailed();
+    }
+
+    getStateMetadata(): Record<string, any> {
+        return this.currentState.metadata;
+    }
+
 }
 
 /**
- * 任务仓库 - 管理任务和任务结果
+ * 任务仓库 - 管理任务和任务结果，支持状态统计
  */
 export class TaskRepository {
     private tasks: Map<string, Task> = new Map();
@@ -62,6 +128,45 @@ export class TaskRepository {
             this.tasks.set(task.key, task);
             this.taskOrder.push(task.key);
         }
+    }
+
+    // 状态管理方法
+    transitionTaskTo(taskKey: string, newState: TaskStateEnum): void {
+        const task = this.tasks.get(taskKey);
+        if (task) {
+            task.transitionTo(newState);
+        }
+    }
+
+    getTaskState(taskKey: string): TaskState | null {
+        const task = this.tasks.get(taskKey);
+        return task ? task.getCurrentState() : null;
+    }
+
+    getAllTaskStates(): Map<string, TaskState> {
+        const states = new Map<string, TaskState>();
+        for (const [key, task] of this.tasks) {
+            states.set(key, task.getCurrentState());
+        }
+        return states;
+    }
+
+    getStatistics(): {
+        total: number;
+        pending: number;
+        running: number;
+        completed: number;
+        failed: number;
+    } {
+        const tasks = Array.from(this.tasks.values());
+        
+        return {
+            total: tasks.length,
+            pending: tasks.filter(t => t.isPending()).length,
+            running: tasks.filter(t => t.isRunning()).length,
+            completed: tasks.filter(t => t.isCompleted()).length,
+            failed: tasks.filter(t => t.isFailed()).length
+        };
     }
 
     findByKey(key: string): Task | null {

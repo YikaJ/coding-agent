@@ -1,6 +1,5 @@
 // 导出所有核心组件
-export { Task, TaskRepository } from './Task.js';
-export { StateManager, TaskState } from './State.js';
+export { Task, TaskRepository, TaskState } from './Task.js';
 export { PromptBuilder } from './PromptBuilder.js';
 export { TaskExecutor, ValidationService } from './Executor.js';
 export { TemplateProcessor } from './TemplateProcessor.js';

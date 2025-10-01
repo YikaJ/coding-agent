@@ -9,4 +9,13 @@ yarn-error.log
 dist/
 
 .cursor/mcp.json
+# Added by tests/coverage task
+coverage/
+packages/**/coverage/
+.nyc_output/
+coverage-final.json
+lcov.info
+.jest-cache/
+.jest/
+*.tsbuildinfo
 # End Generation Here

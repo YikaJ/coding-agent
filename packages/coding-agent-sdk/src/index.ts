@@ -12,7 +12,6 @@ export {
 } from './core/types.js';
 
 // Core 能力 - 为未来扩展保留
-export { Task, TaskRepository } from './core/Task.js';
-export { TaskState, StateManager } from './core/State.js';
+export { Task, TaskRepository, TaskState } from './core/Task.js';
 export { PromptBuilder } from './core/PromptBuilder.js';
 export { TaskExecutor, ValidationService } from './core/Executor.js';
