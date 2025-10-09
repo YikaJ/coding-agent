@@ -50,31 +50,49 @@ echo '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVe
 
 ## MCP 工具
 
-### report_agent
+### create_mcp
 
-埋点/日志上报编排 Agent，用于在关键业务链路自动注入 Anim 实时日志上报。
+MCP 服务创建编排 Agent，用于初始化 MCP 项目结构。
 
-### think_agent
+**功能：**
+- 检测项目类型
+- 创建 MCP 服务基础结构
+- 安装依赖
+- 验证服务创建
 
-思考链工具，提供动态和反思性问题解决能力。
+### create_tool
 
-### optimize_agent
+MCP 工具创建编排 Agent，用于在现有 MCP 服务中注册新工具。
 
-代码优化建议编排 Agent，根据最近的 git commit 涉及的文件，提供专业的代码优化建议并通过邮件发送。
+**功能：**
+- 收集工具基本信息
+- 生成任务列表
+- 注册工具到 MCP 服务
+- 验证构建
+
+### debug_mcp
+
+MCP 本地调试助手，指导用户通过 npm link 进行本地调试。
+
+**功能：**
+- npm link 全局链接
+- 开发模式运行
+- bin 命令验证
+- 输出 MCP 配置
 
 ## 提示词
 
-### 基于 Figma Link 生成小程序海报
+### MCP 服务初始化
 
-结合 Figma MCP + Painter 2.0 生成小程序海报的提示词。
+指导创建 MCP 服务的完整流程。
 
-### 接入小红花
+### MCP 工具创建
 
-完成微信小红花接入的提示词，支持无感发花/有感发花。
+指导在 MCP 服务中创建新工具。
 
-### 写入规则
+### MCP 本地调试
 
-将规则写入到 cursor 中，用于后续的代码生成。
+指导使用 npm link 进行本地调试。
 
 ## 开发指南
 

@@ -1,219 +1,35 @@
-# SSV 前端 MCP 工作空间
+# MCP Servers
 
-基于 pnpm workspace 的 MCP 编排/契约层项目，采用大仓架构模式。
+基于 pnpm workspace 的 MCP 编排/契约层项目。
 
-## 项目架构
+## 项目说明
 
-```
-.
-├── packages/
-│   ├── coding-agent-sdk/     # 编排/契约层 SDK
-│   └── coding-agent-mcp-servers/   # MCP 服务实现
-├── pnpm-workspace.yaml       # pnpm 工作空间配置
-└── package.json              # 根配置文件
-```
+这是一个 Monorepo 项目，包含：
 
-## 核心理念
+- **coding-agent-sdk**: 编排/契约层框架，提供工作流程的分阶段约束与驱动能力
+- **coding-agent-mcp-servers**: 基于 SDK 构建的 MCP 服务集合
 
-将 MCP 定位为"编排/契约层（Orchestration & Contract Layer）"，不直接执行编程任务，而是输出行动指令（actionHit）、期望产出 Schema（expected，zod→JSON Schema）、可选模板（template）、审批开关（needApprove）。上层 Agent/模型根据契约实际生成代码/结果。[[memory:8983332]]
+将 MCP 定位为"编排/契约层（Orchestration & Contract Layer）"，不直接执行编程任务，而是输出行动指令、期望产出 Schema、可选模板、审批开关等。上层 Agent/模型根据契约实际生成代码/结果。
 
 ## 快速开始
 
-### 安装依赖
-
 ```bash
+# 安装依赖
 pnpm install
-```
 
-### 构建项目
-
-```bash
-# 构建所有包
+# 构建项目
 pnpm build
 
-# 构建特定包
-pnpm -F coding-agent-sdk build
-pnpm -F coding-mcp-servers build
-```
-
-### 启动服务
-
-项目支持 STDIO 模式，适用于通过标准输入输出与 MCP 客户端通信，通常用于本地开发和 MCP Inspector。
-
-```bash
-# 开发模式
+# 启动开发
 pnpm dev
 
-# 启动服务
-pnpm start
-
-# 启动构建后的服务
-pnpm build
-pnpm start:dist
-```
-
-### 验证部署
-
-```bash
-# 发送初始化请求测试
-echo '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test-client", "version": "1.0.0"}}}' | pnpm start
-```
-
-## 包说明
-
-### @tencent/coding-agent-sdk
-
-编排/契约层框架，提供工作流程的分阶段约束与驱动能力。
-
-**核心特性：**
-- **可控性**：通过 JSON Schema 约束每一步的输入/输出
-- **可编排**：多步骤任务通过任务表组织，语义清晰
-- **可复用**：将角色/目标/约束/步骤/模板沉淀为可移植的系统描述
-- **可审计**：每一步都能返回行动提示、期望产出、是否需要审批等信息
-
-**主要 API：**
-- `CodingAgent` - 主要的编排类
-- `ACTION_TYPE` - 行为类型枚举
-- `TaskStateEnum` - 任务状态枚举
-- `TaskConfig` - 任务配置接口
-- `ActionInput` - 执行输入接口
-
-### @tencent/coding-mcp-servers
-
-基于 Coding Agent SDK 构建的 MCP 服务集合。
-
-**包含工具：**
-- `report_agent` - 埋点/日志上报编排 Agent
-- `think_agent` - 思考链工具
-- `optimize_agent` - 代码优化建议编排 Agent
-- `writeRules` - 规则写入工具
-
-**包含提示词：**
-- 基于 Figma Link 生成小程序海报
-- 接入小红花
-- 写入规则
-
-## 开发指南
-
-### 添加新的 MCP 工具
-
-1. 在 `packages/coding-mcp-servers/src/tools/` 下创建新工具
-2. 使用 `CodingAgent` 定义工作流程
-3. 在 `packages/coding-mcp-servers/src/tools/index.ts` 中注册
-
-示例：
-```typescript
-import { CodingAgent } from '@tencent/coding-agent-sdk';
-import z from 'zod';
-
-export default (server: McpServer) => {
-    const agent = new CodingAgent('my_agent');
-    
-    agent.setDesc('我的自定义 Agent')
-        .setTaskList([
-            {
-                key: 'task1',
-                desc: '任务描述',
-                actionHit: '执行指令',
-                expected: z.object({
-                    result: z.string()
-                })
-            }
-        ]);
-
-    server.tool(
-        agent.name,
-        agent.buildDesc(),
-        agent.buildParams(),
-        async (input) => ({
-            content: [{ type: "text", text: await agent.execute(input) }]
-        })
-    );
-};
-```
-
-### 扩展 SDK 功能
-
-1. 在 `packages/coding-agent-sdk/src/` 下添加新功能
-2. 在 `packages/coding-agent-sdk/src/index.ts` 中导出
-3. 更新类型定义和文档
-
-## 测试
-
-```bash
-# 运行所有测试
+# 运行测试
 pnpm test
-
-# 运行特定包的测试
-pnpm -F coding-agent-sdk test
-pnpm -F coding-mcp-servers test
-
-# 类型检查
-pnpm typecheck
 ```
 
-## 部署
+## 包文档
 
-### 本地开发
+详细文档请查看各包的 README：
 
-```bash
-# MCP Inspector 调试
-pnpm dev
-```
-
-### 生产部署
-
-```bash
-# 构建
-pnpm build
-
-# 启动服务
-pnpm start:dist
-```
-
-### 作为 NPM 包使用
-
-```bash
-# 发布 SDK 包
-cd packages/coding-agent-sdk
-pnpm publish
-
-# 安装使用
-pnpm add @tencent/coding-agent-sdk
-```
-
-## 架构优势
-
-### 1. 模块化设计
-- SDK 和服务分离，便于独立发布和版本管理
-- 清晰的依赖关系，SDK 作为服务的基础
-
-### 2. 可扩展性
-- 基于工作空间的架构便于添加新的包
-- 统一的构建和测试流程
-
-### 3. 类型安全
-- 全面的 TypeScript 支持
-- 基于 Zod 的运行时类型验证
-
-### 4. 开发体验
-- 统一的脚本命令
-- 热重载开发模式
-- 完整的 linting 和格式化
-
-## 贡献指南
-
-1. Fork 项目
-2. 创建功能分支
-3. 提交变更
-4. 创建 Pull Request
-
-## 许可证
-
-ISC
-
-## 更多信息
-
-- [Coding Agent SDK 文档](./packages/coding-agent-sdk/README.md)
-- [MCP Servers 文档](./packages/coding-mcp-servers/README.md)
-- [MCP 协议文档](https://modelcontextprotocol.io/)
+- [Coding Agent SDK](./packages/coding-agent-sdk/README.md) - 编排/契约层框架
+- [Coding MCP Servers](./packages/coding-agent-mcp-servers/README.md) - MCP 服务集合
