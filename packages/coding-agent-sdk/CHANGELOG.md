@@ -1,5 +1,11 @@
 # @tencent/coding-agent-sdk
 
+## 1.1.0
+
+### Minor Changes
+
+- feat: 增加 expected 动态参数收集能力,模版参数化方案
+
 ## 1.0.9
 
 ### Patch Changes

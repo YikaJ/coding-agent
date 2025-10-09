@@ -114,11 +114,6 @@ agent.setDesc('用户项目管理流程')
       needApprove: true
     }
   ]);
-
-// 执行任务
-const result = await agent.execute({
-  action: ACTION_TYPE.EXECUTE_TASK
-});
 ```
 
 详见：[函数式动态配置文档](./docs/dynamic-config.md)
@@ -186,11 +181,6 @@ agent.setDesc('通知发送流程')
       })
     }
   ]);
-
-// 执行流程
-const result = await agent.execute({
-  action: ACTION_TYPE.EXECUTE_TASK
-});
 ```
 
 **action 的特点：**
