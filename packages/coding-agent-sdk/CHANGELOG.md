@@ -1,5 +1,11 @@
 # @tencent/coding-agent-sdk
 
+## 1.1.1
+
+### Patch Changes
+
+- docs: 更新 README 文档
+
 ## 1.1.0
 
 ### Minor Changes
