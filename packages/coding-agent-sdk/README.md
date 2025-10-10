@@ -1393,6 +1393,54 @@ agent.setDesc('功能开发完整流程')
 4. **善用函数式配置** - 让任务配置动态化
 5. **考虑审批节点** - 在关键决策点设置 `needApprove`
 
+### 使用 template 提供 Few-Shot 示例
+
+`template` 就是给 AI 的 **Few-Shot 示例**，通过具体的代码或内容示例，让 AI 直观理解要输出什么样的格式。
+
+**核心作用：Few-Shot 学习**
+- 给 AI 看一个具体的输出示例
+- AI 根据示例理解期望的格式和风格
+- 比纯文字描述更直观、更准确
+
+**示例：**
+
+```typescript
+const agent = new CodingAgent('component_generator');
+
+agent.setDesc('React 组件生成器')
+  .setTaskList([
+    {
+      key: 'generate_component',
+      desc: '生成 React 组件',
+      actionHit: '生成一个 Button 组件',
+      // template 就是 Few-Shot 示例 - 给 AI 看一个代码模板
+      template: `import React from 'react';
+
+interface ButtonProps {
+  label: string;
+  onClick: () => void;
+}
+
+export const Button: React.FC<ButtonProps> = ({ label, onClick }) => {
+  return (
+    <button onClick={onClick}>
+      {label}
+    </button>
+  );
+};`,
+      expected: z.object({
+        code: z.string()
+      })
+    }
+  ]);
+```
+
+**核心要点：**
+
+- **template 是 Few-Shot 示例** - 让 AI 通过示例学习输出格式
+- **支持动态生成** - 可以用函数根据前置任务数据生成 template
+- **配合 expected 使用** - template 引导格式，expected 验证结果
+
 ## API 文档
 
 ### CodingAgent
