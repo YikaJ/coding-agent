@@ -2,12 +2,17 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import z from "zod";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { CodingAgent } from "@tencent/coding-agent-sdk";
+import pkg from '../../package.json' with { type: 'json' };
 
 export default (server: McpServer) => {
-    const agent = new CodingAgent('debug-mcp');
+    // Logger 会自动检测命令行参数 --verbose
+    const agent = new CodingAgent('debug_mcp');
 
     // 设置 SystemPrompt
     agent.setDesc(`
+        # Version
+        ${pkg.version}
+
         # Role
         你是一个 MCP 本地调试助手，负责指导用户通过本地 npm 包的方式进行 MCP 服务调试。
 
@@ -29,6 +34,7 @@ export default (server: McpServer) => {
                 2. 若失败，尝试读取 npm link 的输出日志，判断错误原因；
                 `,
                 needApprove: false,
+                saveMemory: 'file',
                 expected: z.object({
                     ok: z.boolean().describe('是否执行成功'),
                     package_name: z.string().describe('package_name 包名'),
@@ -82,6 +88,7 @@ export default (server: McpServer) => {
                 }
                 `,
                 needApprove: false,
+                useMemory: ['step_npm_link'],
                 expected: z.object({
                     configJson: z.string().describe('MCP 配置 JSON 字符串'),
                     note: z.string().optional().describe('使用说明/备注')

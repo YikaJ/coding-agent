@@ -5,12 +5,17 @@ import { CodingAgent } from "@tencent/coding-agent-sdk";
 import path from 'path';
 import fs from 'fs-extra';
 import { TEMPLATES } from '../template.js';
+import pkg from '../../package.json' with { type: 'json' };
 
 export default (server: McpServer) => {
+    // Logger 会自动检测命令行参数 --verbose
     const agent = new CodingAgent('create_mcp');
 
     // 设置 SystemPrompt
     agent.setDesc(`
+        # Version
+        ${pkg.version}
+
         # Role
         MCP 服务初始化编排Agent
 

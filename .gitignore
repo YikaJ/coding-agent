@@ -9,6 +9,7 @@ yarn-error.log
 dist/
 
 .cursor/mcp.json
+.coding-agent/
 # Added by tests/coverage task
 coverage/
 packages/**/coverage/

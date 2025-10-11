@@ -5,12 +5,16 @@ export const TEMPLATES = {
 import z from "zod";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { CodingAgent } from "@tencent/coding-agent-sdk";
+import pkg from '../../package.json' with { type: 'json' };
 
 export default (server: McpServer) => {
     const agent = new CodingAgent('report_agent');
 
     // 设置 SystemPrompt
     agent.setDesc(\`
+        # Version
+        \${pkg.version}
+        
         # Role
         请补充角色
 

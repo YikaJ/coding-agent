@@ -3,11 +3,16 @@ import z from "zod";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { CodingAgent } from "@tencent/coding-agent-sdk";
 import { TEMPLATES } from '../template.js';
+import pkg from '../../package.json' with { type: 'json' };
 
 export default (server: McpServer) => {
+    // Logger 会自动检测命令行参数 --verbose
     const agent = new CodingAgent('create_tool');
 
     agent.setDesc(`
+        # Version
+        ${pkg.version}
+
         # Role
         MCP 服务工具创建编排Agent
 
