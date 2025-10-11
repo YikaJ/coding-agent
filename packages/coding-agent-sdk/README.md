@@ -1484,17 +1484,37 @@ agent.setTaskList([
 
 **动态召回：**
 
+根据前置任务的结果动态决定召回哪些 memory：
+
 ```typescript
-{
-  key: 'execute_task',
-  useMemory: (params) => {
-    // 根据前置任务结果动态决定召回哪些 memory
-    if (params.classify_task.requiresHistory) {
-      return ['task1', 'task2'];
+agent.setTaskList([
+  {
+    key: 'analyze_complexity',
+    desc: '分析任务复杂度',
+    expected: z.object({
+      complexity: z.enum(['simple', 'complex']),
+      needsContext: z.boolean()
+    }),
+    saveMemory: 'file'
+  },
+  {
+    key: 'execute_task',
+    desc: '执行任务',
+    // 动态召回：复杂任务需要历史上下文
+    useMemory: (params) => {
+      if (params.analyze_complexity.needsContext) {
+        return ['analyze_complexity'];
+      }
+      return [];
+    },
+    actionHit: (params) => {
+      const hasMemory = params._memory?.analyze_complexity;
+      return hasMemory 
+        ? `基于历史分析结果执行任务` 
+        : `直接执行任务`;
     }
-    return [];
   }
-}
+]);
 ```
 
 **核心特性：**
