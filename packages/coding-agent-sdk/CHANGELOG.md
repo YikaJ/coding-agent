@@ -5,6 +5,7 @@
 ### Minor Changes
 
 - feat: 添加 Task Memory 功能
+
   - 支持将重要任务的执行过程持久化为 Markdown 文件
   - 新增 `saveMemory` 配置（支持字符串快捷方式和对象配置）
   - 新增 `useMemory` 配置（支持静态数组/动态函数），召回指定任务的记忆
