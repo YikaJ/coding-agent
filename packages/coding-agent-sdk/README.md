@@ -1519,25 +1519,24 @@ saveMemory: {
 }
 ```
 
-## 调试工具
+## 调试日志系统
 
-### Verbose 模式
+CodingAgent SDK 提供完整的文件日志系统，用于调试和问题排查。日志系统包含两个日志来源：
+- **[SDK]** - SDK 框架内部日志（自动记录）
+- **[TOOL]** - MCP 工具业务日志（开发者主动记录）
 
-Verbose 模式输出详细的执行日志到文件，用于调试和问题排查。支持两类用户场景：
+### 开启日志
 
-**场景 1：MCP 开发者调试**
-
-在开发 MCP 工具时，直接在代码中开启 verbose：
+**开发者场景（调试 MCP 工具）：**
 
 ```typescript
+// 在代码中开启 verbose
 const agent = new CodingAgent('my_mcp', { verbose: true });
 ```
 
-日志会实时记录到 `.coding-agent/debug.log`，方便开发调试。
+**用户场景（问题排查）：**
 
-**场景 2：最终用户问题排查**
-
-当最终用户遇到问题时，引导用户修改 MCP 配置文件（如 `.cursor/mcp.json`），添加 `--verbose` 参数：
+当最终用户遇到问题时，引导他们修改 MCP 配置文件（如 `.cursor/mcp.json`），添加 `--verbose` 参数：
 
 ```json
 {
@@ -1550,18 +1549,61 @@ const agent = new CodingAgent('my_mcp', { verbose: true });
 }
 ```
 
-重新加载 MCP 后，日志会自动记录到用户项目的 `.coding-agent/debug.log` 文件。
+重新加载 MCP 后，日志会自动记录到 `.coding-agent/debug.log`。
 
-然后让用户提供该日志文件，开发者即可根据日志排查问题。
+**检测优先级：**
+1. 构造函数 `verbose: true`（开发者显式配置）
+2. 命令行参数 `--verbose` 或 `-v`（用户添加）
+3. 环境变量 `CODING_AGENT_VERBOSE=true`（备选）
 
-**日志内容包括：**
-- RunId 生成和生命周期
-- 每个 action 的执行（execute_task、validate_submit_result 等）
-- Memory 读写操作（文件路径、读写状态）
-- 任务状态转换
-- 错误信息和堆栈
+### 记录工具业务日志
 
-**查看日志：**
+MCP 开发者可以获取 Logger 实例，在 action 中记录自己的业务日志：
+
+```typescript
+const agent = new CodingAgent('my_mcp', { verbose: true });
+const logger = agent.getLogger();  // 获取 Logger 实例
+
+agent.setTaskList([
+  {
+    key: 'npm_link',
+    desc: '执行 npm link',
+    action: async (params) => {
+      // 记录业务日志（自动添加 [TOOL] 标签）
+      await logger.log('开始执行 npm link');
+      
+      const result = await runNpmLink();
+      
+      if (result.success) {
+        await logger.log(`npm link 执行成功: ${result.packageName}`);
+      } else {
+        await logger.log(`npm link 执行失败: ${result.error}`);
+      }
+      
+      return result;
+    }
+  }
+]);
+```
+
+### 日志格式
+
+日志文件（`.coding-agent/debug.log`）使用标签自动区分日志来源：
+
+```
+[2025-10-10T11:15:38.239Z] [SDK] Generated new runId: 1760094919115
+[2025-10-10T11:15:38.240Z] [SDK] Executing action: execute_task
+[2025-10-10T11:15:40.123Z] [TOOL] 开始执行 npm link
+[2025-10-10T11:15:41.456Z] [TOOL] npm link 执行成功: @my/package
+[2025-10-10T11:15:41.457Z] [SDK] Writing memory for task npm_link
+[2025-10-10T11:15:41.458Z] [SDK] Memory file written: .../npm_link_1760094919115.md
+```
+
+**标签说明：**
+- `[SDK]` - SDK 框架自动记录的日志（runId、action、memory、状态等）
+- `[TOOL]` - MCP 开发者主动记录的业务日志（命令执行、错误处理等）
+
+### 查看和分析日志
 
 ```bash
 # 查看完整日志
@@ -1570,52 +1612,29 @@ cat .coding-agent/debug.log
 # 实时监控（开发调试时）
 tail -f .coding-agent/debug.log
 
-# 搜索特定关键词
-grep "Memory" .coding-agent/debug.log
+# 只看 SDK 日志
+grep "\[SDK\]" .coding-agent/debug.log
+
+# 只看业务日志
+grep "\[TOOL\]" .coding-agent/debug.log
+
+# 查找错误
+grep -i "error\|failed" .coding-agent/debug.log
 ```
 
-**优先级：**
-1. 构造函数 `verbose: true`（开发者硬编码）
-2. 命令行参数 `--verbose` 或 `-v`（用户添加）
-3. 环境变量 `CODING_AGENT_VERBOSE=true`（备选方案）
+### 日志内容
 
-### 在工具中记录业务日志
+**SDK 自动记录：**
+- RunId 生成和管理
+- Action 执行（execute_task、validate_submit_result、get_status）
+- Memory 读写（文件路径、读写状态、加载结果）
+- 任务状态转换（pending → running → completed）
+- 错误信息和堆栈
 
-MCP 开发者可以获取 Logger 实例，记录自己工具的业务日志：
-
-```typescript
-const agent = new CodingAgent('my_mcp', { verbose: true });
-const logger = agent.getLogger();
-
-agent.setTaskList([
-  {
-    key: 'execute_command',
-    desc: '执行命令',
-    action: async (params) => {
-      // 记录工具业务日志
-      await logger.log('开始执行 npm link');
-      
-      const result = await runNpmLink();
-      
-      await logger.log(`npm link 执行完成: ${result.success}`);
-      
-      return result;
-    }
-  }
-]);
-```
-
-**日志标签自动区分：**
-
-```
-[2025-10-10T11:15:38.239Z] [SDK] Generated new runId: 1760094919115
-[2025-10-10T11:15:38.240Z] [SDK] Executing action: execute_task
-[2025-10-10T11:15:40.123Z] [TOOL] 开始执行 npm link
-[2025-10-10T11:15:41.456Z] [TOOL] npm link 执行完成: true
-[2025-10-10T11:15:41.457Z] [SDK] Writing memory for task execute_command
-[2025-10-10T11:15:41.458Z] [SDK] Memory written successfully
-```
-
-- `[SDK]` - SDK 框架内部日志
-- `[TOOL]` - MCP 工具业务日志
+**开发者可记录：**
+- 业务逻辑执行过程
+- 外部命令调用（npm、git 等）
+- API 请求和响应
+- 文件操作
+- 自定义错误和调试信息
 
