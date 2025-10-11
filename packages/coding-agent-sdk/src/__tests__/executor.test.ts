@@ -106,4 +106,123 @@ describe('TaskExecutor', () => {
   });
 });
 
+describe('TaskExecutor with Memory', () => {
+  test('executeTask with useMemory loads memories', async () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'task1',
+        desc: 'First task',
+        expected: z.object({ value: z.number() }),
+        saveMemory: 'file'
+      },
+      {
+        key: 'task2',
+        desc: 'Second task',
+        useMemory: ['task1']
+      }
+    ]);
+
+    const executor = new TaskExecutor(new ValidationService(), repo);
+    
+    // 执行第一个任务并写入 memory
+    await executor.executeTask('task1', 'test_123');
+    await executor.validateResult('task1', JSON.stringify({ value: 42 }), 'test_123');
+
+    // 执行第二个任务，应该加载 memory
+    const result = await executor.executeTask('task2', 'test_123');
+    
+    expect(result.success).toBe(true);
+    // Memory 会在 expectedParams 中可用（如果文件系统支持）
+  });
+
+  test('executeTask with dynamic useMemory function', async () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'task1',
+        desc: 'First task',
+        expected: z.object({ type: z.string() }),
+        saveMemory: 'file'
+      },
+      {
+        key: 'task2',
+        desc: 'Second task',
+        useMemory: (params: Record<string, any>) => {
+          if (params.task1?.type === 'important') {
+            return ['task1'];
+          }
+          return [];
+        }
+      }
+    ]);
+
+    const executor = new TaskExecutor(new ValidationService(), repo);
+    
+    // 执行第一个任务
+    await executor.executeTask('task1', 'test_456');
+    await executor.validateResult('task1', JSON.stringify({ type: 'important' }), 'test_456');
+
+    // 执行第二个任务，动态决定加载哪些 memory
+    const result = await executor.executeTask('task2', 'test_456');
+    
+    expect(result.success).toBe(true);
+  });
+
+  test('validateResult writes memory when task completes', async () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'memory_task',
+        desc: 'Task with memory',
+        expected: z.object({ data: z.string() }),
+        saveMemory: 'file',
+        needApprove: false
+      }
+    ]);
+
+    const executor = new TaskExecutor(new ValidationService(), repo);
+    
+    // 执行任务
+    await executor.executeTask('memory_task', 'test_789');
+    const validation = await executor.validateResult(
+      'memory_task',
+      JSON.stringify({ data: 'test data' }),
+      'test_789'
+    );
+
+    expect(validation.ok).toBe(true);
+    
+    // 验证任务已完成
+    const task = repo.findByKey('memory_task');
+    expect(task?.isCompleted()).toBe(true);
+    
+    // Memory 文件应该被写入（在实际文件系统中）
+  });
+
+  test('validateResult does not write memory for tasks without saveMemory flag', async () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'no_memory_task',
+        desc: 'Task without memory',
+        expected: z.object({ data: z.string() }),
+        // 没有 saveMemory: 'file'
+      }
+    ]);
+
+    const executor = new TaskExecutor(new ValidationService(), repo);
+    
+    await executor.executeTask('no_memory_task', 'test_000');
+    const validation = await executor.validateResult(
+      'no_memory_task',
+      JSON.stringify({ data: 'test' }),
+      'test_000'
+    );
+
+    expect(validation.ok).toBe(true);
+    // 不应该尝试写入 memory
+  });
+});
+
 

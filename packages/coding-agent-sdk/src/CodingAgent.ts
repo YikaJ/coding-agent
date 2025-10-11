@@ -3,6 +3,7 @@ import { TaskRepository } from './core/Task.js';
 import { PromptBuilder } from './core/PromptBuilder.js';
 import { TaskExecutor, ValidationService } from './core/Executor.js';
 import { ACTION_TYPE, ActionInput, TaskConfig } from './core/types.js';
+import { Logger } from './core/Logger.js';
 
 /**
  * CodingAgent
@@ -14,18 +15,23 @@ export class CodingAgent {
     private executor: TaskExecutor;
     private taskRepository: TaskRepository;
     private promptBuilder: PromptBuilder;
+    private currentRunId: string | null = null;
+    private logger: Logger;
 
-    constructor(name: string) {
+    constructor(name: string, options?: { verbose?: boolean }) {
         this.name = name;
         
         // 创建核心组件
         this.taskRepository = new TaskRepository();
         this.promptBuilder = new PromptBuilder();
         const validationService = new ValidationService();
+        // Logger 会自动检测命令行参数 --verbose 和环境变量
+        this.logger = new Logger('.coding-agent/debug.log', options?.verbose);
         
         this.executor = new TaskExecutor(
             validationService,
-            this.taskRepository
+            this.taskRepository,
+            this.logger
         );
     }
 
@@ -80,26 +86,46 @@ export class CodingAgent {
      */
     async execute(input: ActionInput): Promise<string> {
         try {
+            // 首次 execute_task 时生成 runId
+            if (input.action === ACTION_TYPE.EXECUTE_TASK && !this.currentRunId) {
+                this.currentRunId = `${Date.now()}`;
+                await this.logger.sdkLog(`Generated new runId: ${this.currentRunId}`);
+            }
+
+            await this.logger.sdkLog(`Executing action: ${input.action}, currentRunId: ${this.currentRunId}`);
+
             let result: any;
 
             switch (input.action) {
                 case ACTION_TYPE.EXECUTE_TASK:
-                    result = await this.executor.executeTask(input.task);
+                    result = await this.executor.executeTask(input.task, this.currentRunId);
                     break;
                     
                 case ACTION_TYPE.VALIDATE_SUBMIT_RESULT:
                     if (!input.task || !input.result) {
                         throw new Error('Task and result are required for validation');
                     }
-                    result = await this.executor.validateResult(input.task, input.result);
+                    await this.logger.sdkLog(`Validating task: ${input.task} with runId: ${this.currentRunId}`);
+                    result = await this.executor.validateResult(input.task, input.result, this.currentRunId);
                     break;
                     
                 case ACTION_TYPE.GET_STATUS:
                     result = this.executor.getStatus();
+                    // 添加 runId 信息
+                    result.currentRunId = this.currentRunId;
                     break;
                     
                 default:
                     throw new Error(`Unknown action: ${input.action}`);
+            }
+
+            // 检查是否所有任务都已完成，如果是则重置 runId
+            if (this.currentRunId) {
+                const status = this.executor.getStatus();
+                if (status.statistics.total > 0 && 
+                    status.statistics.completed === status.statistics.total) {
+                    this.currentRunId = null;
+                }
             }
 
             return JSON.stringify(result, null, 2);
@@ -142,5 +168,20 @@ export class CodingAgent {
             totalTasks: tasks.length,
             taskKeys: tasks.map(t => t.key)
         };
+    }
+
+    /**
+     * 获取当前执行的 runId
+     */
+    getCurrentRunId(): string | null {
+        return this.currentRunId;
+    }
+
+    /**
+     * 获取 Logger 实例，供 MCP 开发者记录工具日志
+     * @returns Logger 实例
+     */
+    getLogger(): Logger {
+        return this.logger;
     }
 }

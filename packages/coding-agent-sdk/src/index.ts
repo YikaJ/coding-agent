@@ -8,10 +8,13 @@ export {
     ACTION_TYPE, 
     TaskStateEnum,
     type TaskConfig,
-    type ActionInput
+    type ActionInput,
+    type MemoryContent,
+    type MemoryConfig
 } from './core/types.js';
 
 // Core 能力 - 为未来扩展保留
 export { Task, TaskRepository, TaskState } from './core/Task.js';
 export { PromptBuilder } from './core/PromptBuilder.js';
 export { TaskExecutor, ValidationService } from './core/Executor.js';
+export { MemoryService } from './core/MemoryService.js';

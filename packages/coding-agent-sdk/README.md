@@ -9,6 +9,7 @@
 - **可复用**：将角色/目标/约束/步骤/模板沉淀为可移植的系统描述
 - **可审计**：每一步都能返回行动提示、期望产出、是否需要审批等信息
 - **动态配置**：支持函数式配置，实现任务间数据传递和动态内容生成
+- **持久化记忆**：Task Memory 功能，将重要任务持久化为 Markdown 文件
 - **测试完备**：完整的单元测试覆盖，确保代码质量
 
 ## 设计架构
@@ -1441,145 +1442,180 @@ export const Button: React.FC<ButtonProps> = ({ label, onClick }) => {
 - **支持动态生成** - 可以用函数根据前置任务数据生成 template
 - **配合 expected 使用** - template 引导格式，expected 验证结果
 
-## API 文档
+### 使用 Task Memory 持久化重要任务
 
-### CodingAgent
+Task Memory 允许将重要任务的执行过程和结果持久化为 Markdown 文件，供后续任务召回使用。
 
-主要的编排类，提供任务流程控制。
+**适用场景：**
+- 多步骤分析流程，需要保存中间结果
+- 记录关键决策过程，便于追溯和审计
+- 为 AI 提供历史上下文，增强决策质量
 
-#### 方法
+**基础用法：**
 
-- `setDesc(desc: string)` - 设置系统描述
-- `setTaskList(tasks: TaskConfig[])` - 设置任务列表
-- `buildDesc()` - 构建工具描述（通过 PromptBuilder 统一管理）
-- `buildParams()` - 构建参数 Schema（通过 PromptBuilder 统一管理描述）
-- `execute(input: ActionInput)` - 执行任务
-
-### Core 组件
-
-#### Task.ts
-- `Task` - 任务聚合根（包含配置和状态管理）
-- `TaskState` - 任务状态值对象
-- `TaskRepository` - 任务和结果仓储
-
-**核心方法：**
-- `getDescription(expectedParams)` - 获取任务描述（支持函数式配置）
-- `getActionHit(expectedParams)` - 获取执行指令（支持函数式配置）
-- `getTemplate(expectedParams)` - 获取模板内容（支持函数式配置）
-- `executeAction(expectedParams)` - 执行自定义操作（调用 action 函数）
-- `getAction()` - 获取 action 函数
-- `transitionTo(state)` - 状态转换
-- `isCompleted()` / `isRunning()` / `isPending()` / `isFailed()` - 状态判断
-
-#### PromptBuilder.ts
-- **统一管理所有 Prompt 内容**
-- `buildSystemDesc()` - 系统描述模板
-- `build(task, expectedParams)` - 任务执行模板
-- `PARAM_DESCRIPTIONS` - 参数描述文本
-
-#### Executor.ts
-- `TaskExecutor` - 任务执行引擎
-- `ValidationService` - 验证服务
-- `StateManager` - 全局状态管理器
-
-### 类型定义
-
-- `ACTION_TYPE` - 行为类型枚举
-- `TaskStateEnum` - 任务状态枚举（PENDING, RUNNING, COMPLETED, FAILED）
-- `TaskConfig` - 任务配置接口（支持字符串或函数形式）
-- `ActionInput` - 执行输入接口
-
-**TaskConfig 配置说明：**
 ```typescript
-interface TaskConfig {
-    key: string;                                                             // 任务唯一标识
-    desc: string | ((expectedParams: Record<string, any>) => string);       // 任务描述
-    actionHit?: string | ((expectedParams: Record<string, any>) => string); // 执行指令
-    template?: string | ((expectedParams: Record<string, any>) => string);  // 模板内容
-    action?: (expectedParams: Record<string, any>) => Promise<any> | any;   // 自定义执行逻辑
-    expected?: z.ZodTypeAny;                                                 // 验证 Schema
-    needApprove?: boolean;                                                   // 是否需要审批
+import { CodingAgent } from '@tencent/coding-agent-sdk';
+import z from 'zod';
+
+const agent = new CodingAgent('analysis_workflow');
+
+agent.setTaskList([
+  {
+    key: 'important_analysis',
+    desc: '执行重要的数据分析',
+    actionHit: '分析用户行为数据',
+    expected: z.object({
+      totalUsers: z.number(),
+      activeRate: z.number()
+    }),
+    saveMemory: 'file'  // 👈 保存记忆到文件
+  },
+  {
+    key: 'generate_report',
+    desc: '生成分析报告',
+    useMemory: ['important_analysis'],  // 👈 召回之前的分析结果
+    actionHit: (params) => {
+      const analysis = params._memory.important_analysis;
+      return `基于分析结果（活跃率：${analysis.result.activeRate}%），生成报告`;
+    }
+  }
+]);
+```
+
+**动态召回：**
+
+```typescript
+{
+  key: 'execute_task',
+  useMemory: (params) => {
+    // 根据前置任务结果动态决定召回哪些 memory
+    if (params.classify_task.requiresHistory) {
+      return ['task1', 'task2'];
+    }
+    return [];
+  }
 }
 ```
 
-**字段说明：**
-- `desc/actionHit/template`：支持字符串或函数，函数接收 `expectedParams`
-- `action`：可选的自定义执行逻辑，支持同步/异步
-- `expected`：使用 Zod 定义验证规则
-- `needApprove`：设置为 `true` 时，任务执行后需要用户审批才能继续
+**核心特性：**
+- `saveMemory` 支持简单字符串（如 `'file'`）和对象配置（如 `{ type: 'rag', endpoint: '...' }`）
+- 预留扩展性：`'file'` | `'database'` | `'rag'`（目前仅实现 file）
+- Memory 文件存储在 `.coding-agent/memories/{taskKey}_{timestamp}.md`
+- Memory 自动注入到 `params._memory` 和 prompt 中
+- 每次执行有独立的 runId，确保会话隔离
+- Memory 不存在时优雅降级，不影响任务执行
 
-## 维护指南
-
-### Prompt 管理
-
-**所有用户可见的文本都应该在 `PromptBuilder` 中统一管理：**
+**扩展示例（未来）：**
 
 ```typescript
-// ✅ 正确：在 PromptBuilder 中管理
-static readonly PARAM_DESCRIPTIONS = {
-    ACTION: 'Current action: execute_task | get_memory | validate_submit_result | get_status'
-};
+// 简单方式
+saveMemory: 'file'
 
-// ❌ 错误：散落在各个文件中
-.describe('Current action: execute_task | get_memory | validate_submit_result | get_status')
+// 复杂配置
+saveMemory: { 
+  type: 'rag', 
+  endpoint: 'https://rag.example.com',
+  collection: 'task-memories'
+}
 ```
 
-### 扩展指南
+## 调试工具
 
-1. **添加新功能** - 优先在 core/ 目录中扩展
-2. **修改 Prompt** - 统一在 PromptBuilder 中修改
-3. **添加新类型** - 在 types.ts 中定义
-4. **保持简洁** - 避免过度抽象，优先实用
+### Verbose 模式
 
-### 架构约束
+Verbose 模式输出详细的执行日志到文件，用于调试和问题排查。支持两类用户场景：
 
-- **最多2层目录结构**
-- **文件数量控制在10个以内**
-- **所有 Prompt 统一管理**
-- **保持向后兼容**
+**场景 1：MCP 开发者调试**
 
-## 测试
+在开发 MCP 工具时，直接在代码中开启 verbose：
 
-项目包含完整的单元测试覆盖：
+```typescript
+const agent = new CodingAgent('my_mcp', { verbose: true });
+```
+
+日志会实时记录到 `.coding-agent/debug.log`，方便开发调试。
+
+**场景 2：最终用户问题排查**
+
+当最终用户遇到问题时，引导用户修改 MCP 配置文件（如 `.cursor/mcp.json`），添加 `--verbose` 参数：
+
+```json
+{
+  "mcpServers": {
+    "your-mcp-server": {
+      "command": "npx",
+      "args": ["-y", "your-package", "--verbose"]
+    }
+  }
+}
+```
+
+重新加载 MCP 后，日志会自动记录到用户项目的 `.coding-agent/debug.log` 文件。
+
+然后让用户提供该日志文件，开发者即可根据日志排查问题。
+
+**日志内容包括：**
+- RunId 生成和生命周期
+- 每个 action 的执行（execute_task、validate_submit_result 等）
+- Memory 读写操作（文件路径、读写状态）
+- 任务状态转换
+- 错误信息和堆栈
+
+**查看日志：**
 
 ```bash
-# 运行测试
-pnpm test
+# 查看完整日志
+cat .coding-agent/debug.log
 
-# 查看覆盖率
-pnpm test:coverage
+# 实时监控（开发调试时）
+tail -f .coding-agent/debug.log
+
+# 搜索特定关键词
+grep "Memory" .coding-agent/debug.log
 ```
 
-**测试文件：**
-- `codingAgent.test.ts` - CodingAgent 核心功能测试
-- `executor.test.ts` - TaskExecutor 执行器测试
-- `promptBuilder.test.ts` - PromptBuilder 提示构建测试
-- `task.entity.test.ts` - Task 实体和状态管理测试
-- `taskRepository.repository.test.ts` - TaskRepository 仓储测试
-- `state.manager.test.ts` - StateManager 全局状态管理测试
+**优先级：**
+1. 构造函数 `verbose: true`（开发者硬编码）
+2. 命令行参数 `--verbose` 或 `-v`（用户添加）
+3. 环境变量 `CODING_AGENT_VERBOSE=true`（备选方案）
 
-## 最近更新
+### 在工具中记录业务日志
 
-### v1.2.0 (2025-10-01)
+MCP 开发者可以获取 Logger 实例，记录自己工具的业务日志：
 
-**🎯 函数式动态配置**
-- ✨ `desc`/`template`/`actionHit`/`action` 支持函数形式
-- ✨ 函数接收 `expectedParams` 参数，包含所有前置任务的验证结果
-- ✨ 支持基于前置任务结果动态生成配置内容
-- ✨ `action` 可执行自定义业务逻辑（API 调用、数据处理等）
-- ✨ `needApprove` 审批机制，在关键节点暂停等待用户确认
+```typescript
+const agent = new CodingAgent('my_mcp', { verbose: true });
+const logger = agent.getLogger();
 
-**🏗️ 架构优化**
-- 🔄 合并任务状态管理到 Task 聚合根
-- 🗑️ 删除独立的 State.ts，简化架构
-- 📦 TaskRepository 增强任务和结果管理能力
-- 🔧 优化 Executor 和 PromptBuilder 的依赖关系
+agent.setTaskList([
+  {
+    key: 'execute_command',
+    desc: '执行命令',
+    action: async (params) => {
+      // 记录工具业务日志
+      await logger.log('开始执行 npm link');
+      
+      const result = await runNpmLink();
+      
+      await logger.log(`npm link 执行完成: ${result.success}`);
+      
+      return result;
+    }
+  }
+]);
+```
 
-**✅ 测试完备性**
-- ✅ 新增 6 个完整的单元测试文件
-- ✅ 覆盖所有核心组件
-- ✅ 确保代码质量和稳定性
+**日志标签自动区分：**
 
-## 文档
+```
+[2025-10-10T11:15:38.239Z] [SDK] Generated new runId: 1760094919115
+[2025-10-10T11:15:38.240Z] [SDK] Executing action: execute_task
+[2025-10-10T11:15:40.123Z] [TOOL] 开始执行 npm link
+[2025-10-10T11:15:41.456Z] [TOOL] npm link 执行完成: true
+[2025-10-10T11:15:41.457Z] [SDK] Writing memory for task execute_command
+[2025-10-10T11:15:41.458Z] [SDK] Memory written successfully
+```
 
-- [函数式动态配置文档](./docs/dynamic-config.md)
+- `[SDK]` - SDK 框架内部日志
+- `[TOOL]` - MCP 工具业务日志
+

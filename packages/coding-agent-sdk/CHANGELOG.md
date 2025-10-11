@@ -1,5 +1,25 @@
 # @tencent/coding-agent-sdk
 
+## 1.2.0
+
+### Minor Changes
+
+- feat: 添加 Task Memory 功能
+  - 支持将重要任务的执行过程持久化为 Markdown 文件
+  - 新增 `saveMemory` 配置（支持字符串快捷方式和对象配置）
+  - 新增 `useMemory` 配置（支持静态数组/动态函数），召回指定任务的记忆
+  - 引入 runId 机制，确保不同执行会话的 memory 隔离
+  - Memory 文件存储在 `.coding-agent/memories/{taskKey}_{runId}.md`
+  - Memory 内容包含任务信息、执行上下文、结果和 Schema
+  - Memory 自动注入到 prompt 和 `params._memory` 中
+  - 预留扩展性：支持 file/database/rag 等多种存储方式（目前仅实现 file）
+
+- feat: 添加 Verbose 调试模式
+  - 支持通过环境变量 `CODING_AGENT_VERBOSE=true` 开启调试日志
+  - 支持通过构造函数 `new CodingAgent(name, { verbose: true })` 开启
+  - 日志输出到 `.coding-agent/debug.log` 文件
+  - 记录 runId 生成、action 执行、memory 读写等详细信息
+
 ## 1.1.1
 
 ### Patch Changes

@@ -26,6 +26,8 @@ export interface TaskConfig {
     template?: string | ((expectedParams: Record<string, any>) => string);
     expected?: z.ZodTypeAny;
     tools?: string[];
+    saveMemory?: 'file' | MemoryConfig;  // 保存记忆（支持字符串快捷方式或详细配置）
+    useMemory?: string[] | ((expectedParams: Record<string, any>) => string[]);  // 召回指定任务的记忆
 }
 
 // Action 输入
@@ -51,4 +53,24 @@ export interface ValidationResult {
         message: string;
     }>;
     data?: any;
+}
+
+// Memory 配置
+export interface MemoryConfig {
+    type: 'file' | 'database' | 'rag';
+    [key: string]: any;  // 允许各种存储方式添加自定义参数
+}
+
+// Memory 内容结构
+export interface MemoryContent {
+    taskKey: string;
+    description: string;
+    executedAt: string;
+    status: string;
+    context: Record<string, any>;
+    actionHit: string;
+    template?: string;
+    result: any;
+    validationSchema?: any;
+    prompt?: string;
 }

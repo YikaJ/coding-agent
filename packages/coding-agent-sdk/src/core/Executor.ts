@@ -1,7 +1,9 @@
 import { Task, TaskRepository } from './Task.js';
 import { PromptBuilder } from './PromptBuilder.js';
-import { TaskStateEnum, ActionInput, TaskResult, ValidationResult } from './types.js';
+import { TaskStateEnum, ActionInput, TaskResult, ValidationResult, MemoryContent } from './types.js';
 import { zodToJsonSchema } from 'zod-to-json-schema';
+import { MemoryService } from './MemoryService.js';
+import { Logger } from './Logger.js';
 
 /**
  * 验证服务
@@ -63,15 +65,20 @@ export class ValidationService {
  */
 export class TaskExecutor {
     private promptBuilder: PromptBuilder;
+    private memoryService: MemoryService;
+    private logger: Logger;
 
     constructor(
         private validationService: ValidationService,
-        private taskRepository: TaskRepository
+        private taskRepository: TaskRepository,
+        logger?: Logger
     ) {
         this.promptBuilder = new PromptBuilder();
+        this.logger = logger || new Logger();
+        this.memoryService = new MemoryService(undefined, this.logger);
     }
 
-    async executeTask(taskKey?: string): Promise<TaskResult> {
+    async executeTask(taskKey?: string, runId?: string | null): Promise<TaskResult> {
         try {
             // 获取任务
             const task = taskKey 
@@ -87,6 +94,17 @@ export class TaskExecutor {
 
             // 构建提示词和结果结构（传入之前任务的结果）
             const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+
+            // 加载 memory
+            const useMemoryKeys = task.getUseMemory(expectedParams);
+            await this.logger.sdkLog(`Task ${task.key} useMemory: ${JSON.stringify(useMemoryKeys)}, runId=${runId}`);
+            if (useMemoryKeys.length > 0 && runId) {
+                await this.logger.sdkLog(`Loading memories for task ${task.key}...`);
+                const memories = await this.memoryService.loadMemories(useMemoryKeys, runId);
+                await this.logger.sdkLog(`Loaded ${Object.keys(memories).length} memories: ${Object.keys(memories).join(', ')}`);
+                expectedParams._memory = memories;
+            }
+
             const prompt = this.promptBuilder.build(task, expectedParams);
             const baseResult = {
                 currentTask: task.key,
@@ -127,7 +145,7 @@ export class TaskExecutor {
         }
     }
 
-    async validateResult(taskKey: string, result: string): Promise<any> {
+    async validateResult(taskKey: string, result: string, runId?: string | null): Promise<any> {
         const task = this.taskRepository.findByKey(taskKey);
         if (!task) {
             throw new Error(`Task not found: ${taskKey}`);
@@ -142,6 +160,14 @@ export class TaskExecutor {
             // 如果不需要审批，直接标记为完成
             if (!task.requiresApproval()) {
                 this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.COMPLETED);
+                
+                // 写入 memory（任务完全完成后）
+                await this.logger.sdkLog(`Task ${taskKey}: shouldSaveMemory=${task.shouldSaveMemory()}, runId=${runId}, memoryType=${task.getMemoryType()}`);
+                if (task.shouldSaveMemory() && runId) {
+                    await this.logger.sdkLog(`Writing memory for task ${taskKey}...`);
+                    await this.writeTaskMemory(task, validationResult.data, runId);
+                    await this.logger.sdkLog(`Memory written successfully for task ${taskKey}`);
+                }
             }
 
             // 获取下一个任务信息
@@ -199,6 +225,47 @@ export class TaskExecutor {
         } catch (error) {
             console.warn('Schema conversion failed:', error);
             return { type: 'object', description: 'Schema conversion not available' };
+        }
+    }
+
+    /**
+     * 写入任务 memory
+     * @param task 任务对象
+     * @param data 验证通过的数据
+     * @param runId 执行会话 ID
+     */
+    private async writeTaskMemory(task: Task, data: any, runId: string): Promise<void> {
+        try {
+            const memoryType = task.getMemoryType();
+            
+            await this.logger.sdkLog(`writeTaskMemory called for task ${task.key}, memoryType=${memoryType}`);
+            
+            // 目前只支持 file 类型
+            if (memoryType !== 'file') {
+                await this.logger.sdkLog(`Memory type "${memoryType}" is not yet implemented, skipping...`);
+                return;
+            }
+
+            const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+            const memoryContent: MemoryContent = {
+                taskKey: task.key,
+                description: task.getDescription(expectedParams),
+                executedAt: new Date().toISOString(),
+                status: 'completed',
+                context: expectedParams,
+                actionHit: task.getActionHit(expectedParams),
+                template: task.hasTemplate() ? task.getTemplate(expectedParams) : undefined,
+                result: data,
+                validationSchema: task.getValidationSchema() ? this.schemaToJson(task.getValidationSchema()!) : undefined,
+                prompt: this.promptBuilder.build(task, expectedParams)
+            };
+
+            await this.logger.sdkLog(`Calling memoryService.writeMemory with runId=${runId}`);
+            await this.memoryService.writeMemory(memoryContent, runId);
+            await this.logger.sdkLog(`memoryService.writeMemory completed`);
+        } catch (error) {
+            await this.logger.sdkLog(`Failed to write memory for task ${task.key}: ${error instanceof Error ? error.message : String(error)}`);
+            // 不抛出错误，避免阻塞任务执行
         }
     }
 

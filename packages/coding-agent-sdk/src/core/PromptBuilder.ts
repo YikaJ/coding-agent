@@ -1,4 +1,5 @@
 import { Task } from './Task.js';
+import { MemoryContent } from './types.js';
 
 /**
  * 提示词构建器 - 统一管理所有 Prompt
@@ -57,13 +58,21 @@ export class PromptBuilder {
         const guidance = this.createGuidance(task);
         
         // 选择模板
+        let prompt = '';
         if (task.hasTemplate()) {
-            return this.buildWithTemplate(task, guidance, expectedParams);
+            prompt = this.buildWithTemplate(task, guidance, expectedParams);
         } else if (task.requiresApproval()) {
-            return this.buildWithApproval(task, guidance, expectedParams);
+            prompt = this.buildWithApproval(task, guidance, expectedParams);
         } else {
-            return this.buildDefault(task, guidance, expectedParams);
+            prompt = this.buildDefault(task, guidance, expectedParams);
         }
+
+        // 添加 Memory Context（如果存在）
+        if (expectedParams._memory && Object.keys(expectedParams._memory).length > 0) {
+            prompt += this.buildMemoryContext(expectedParams._memory);
+        }
+
+        return prompt;
     }
 
     /**
@@ -240,5 +249,50 @@ ${actionInstructions}${templateRef}${approvalWarning}${guidance}
 - **actionHit**: Detailed action instructions to execute${templateField}- **needApprove**: Whether this task requires user approval (${task.requiresApproval()})
 - **expected**: Validation schema for the expected result (if applicable)
 - **prompt**: This guidance text`;
+    }
+
+    /**
+     * 构建 Memory Context 区域
+     * @param memories Memory 内容映射
+     * @returns Memory Context 文本
+     */
+    private buildMemoryContext(memories: Record<string, MemoryContent>): string {
+        const memoryEntries = Object.entries(memories);
+        
+        if (memoryEntries.length === 0) {
+            return '';
+        }
+
+        const memoryText = memoryEntries.map(([key, memory]) => {
+            return `### Memory: ${key}
+
+**Task Information:**
+- Key: ${memory.taskKey}
+- Description: ${memory.description}
+- Executed At: ${memory.executedAt}
+- Status: ${memory.status}
+
+**Execution Result:**
+\`\`\`json
+${JSON.stringify(memory.result, null, 2)}
+\`\`\`
+
+**Action Instructions:**
+\`\`\`
+${memory.actionHit}
+\`\`\`
+`;
+        }).join('\n\n');
+
+        return `\n\n---
+
+# 📝 Memory Context
+
+The following memories from previous tasks are available for reference:
+
+${memoryText}
+
+**Note:** You can access memory data in your functions via \`params._memory.${memoryEntries[0][0]}\`
+`;
     }
 }

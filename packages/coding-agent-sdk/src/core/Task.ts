@@ -103,6 +103,43 @@ export class Task {
         return desc;
     }
 
+    getUseMemory(expectedParams: Record<string, any>): string[] {
+        const useMemory = this.config.useMemory;
+        if (!useMemory) return [];
+        if (typeof useMemory === 'function') {
+            return useMemory(expectedParams);
+        }
+        return useMemory;
+    }
+
+    shouldSaveMemory(): boolean {
+        return !!this.config.saveMemory;
+    }
+
+    getMemoryType(): 'file' | 'database' | 'rag' | undefined {
+        const saveMemory = this.config.saveMemory;
+        if (!saveMemory) return undefined;
+        
+        // 支持字符串快捷方式和对象配置
+        if (typeof saveMemory === 'string') {
+            return saveMemory as 'file' | 'database' | 'rag';
+        }
+        return saveMemory.type;
+    }
+
+    getMemoryConfig(): any {
+        const saveMemory = this.config.saveMemory;
+        if (!saveMemory) return undefined;
+        
+        // 如果是对象配置，返回完整配置
+        if (typeof saveMemory === 'object') {
+            return saveMemory;
+        }
+        
+        // 如果是字符串，返回简单配置
+        return { type: saveMemory };
+    }
+
     // 状态管理方法
     getCurrentState(): TaskState {
         return this.currentState;
