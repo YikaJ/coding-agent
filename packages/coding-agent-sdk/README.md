@@ -1484,17 +1484,37 @@ agent.setTaskList([
 
 **动态召回：**
 
+根据前置任务的结果动态决定召回哪些 memory：
+
 ```typescript
-{
-  key: 'execute_task',
-  useMemory: (params) => {
-    // 根据前置任务结果动态决定召回哪些 memory
-    if (params.classify_task.requiresHistory) {
-      return ['task1', 'task2'];
+agent.setTaskList([
+  {
+    key: 'analyze_complexity',
+    desc: '分析任务复杂度',
+    expected: z.object({
+      complexity: z.enum(['simple', 'complex']),
+      needsContext: z.boolean()
+    }),
+    saveMemory: 'file'
+  },
+  {
+    key: 'execute_task',
+    desc: '执行任务',
+    // 动态召回：复杂任务需要历史上下文
+    useMemory: (params) => {
+      if (params.analyze_complexity.needsContext) {
+        return ['analyze_complexity'];
+      }
+      return [];
+    },
+    actionHit: (params) => {
+      const hasMemory = params._memory?.analyze_complexity;
+      return hasMemory 
+        ? `基于历史分析结果执行任务` 
+        : `直接执行任务`;
     }
-    return [];
   }
-}
+]);
 ```
 
 **核心特性：**
@@ -1520,6 +1540,18 @@ saveMemory: {
 ```
 
 ## 调试日志系统
+
+### 为什么需要本地日志？
+
+MCP 服务运行在 STDIO 模式下，**无法通过 `console.log` 查看输出**。所有的标准输出（stdout）都被 MCP 协议占用，用于客户端和服务端的通信。这导致：
+
+- ❌ `console.log()` 不会显示在终端
+- ❌ 无法看到程序运行过程
+- ❌ 难以排查问题和调试
+
+因此，CodingAgent SDK 提供了**文件日志系统**，将日志写入本地文件（`.coding-agent/debug.log`），这是调试 MCP 工具的唯一有效方式。
+
+### 日志系统设计
 
 CodingAgent SDK 提供完整的文件日志系统，用于调试和问题排查。日志系统包含两个日志来源：
 - **[SDK]** - SDK 框架内部日志（自动记录）
