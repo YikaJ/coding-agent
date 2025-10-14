@@ -171,7 +171,7 @@ export class TaskExecutor {
             }
 
             // 获取下一个任务信息
-            const nextTask = this.taskRepository.getNextTask(taskKey);
+            const nextTask = this.taskRepository.getNextTask(taskKey, this.taskRepository.getAllTaskResultsAsRecord());
             
             return {
                 ok: true,

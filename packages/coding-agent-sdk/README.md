@@ -1394,6 +1394,252 @@ agent.setDesc('功能开发完整流程')
 4. **善用函数式配置** - 让任务配置动态化
 5. **考虑审批节点** - 在关键决策点设置 `needApprove`
 
+### 使用 nextTask 实现多流程控制
+
+`nextTask` 允许你精确控制任务的执行流程，实现条件分支、动态跳转和提前结束。未配置时自动按照数组顺序执行（向后兼容）。
+
+**核心作用：**
+- **条件分支**：根据任务结果决定执行哪个分支
+- **动态跳转**：跳过某些任务或跳转到指定任务
+- **提前结束**：返回 `null` 直接结束整个流程
+- **向后兼容**：不配置时保持默认的顺序执行
+
+**基础用法：静态跳转**
+
+```typescript
+const agent = new CodingAgent('workflow_with_jump');
+
+agent.setTaskList([
+  {
+    key: 'check_user',
+    desc: '检查用户',
+    expected: z.object({ isPremium: z.boolean() }),
+    nextTask: 'final'  // 🎯 跳过中间任务，直接到 final
+  },
+  {
+    key: 'middle_task',
+    desc: '中间任务'
+    // 这个任务会被跳过
+  },
+  {
+    key: 'final',
+    desc: '最终任务'
+  }
+]);
+```
+
+**高级用法：条件分支**
+
+根据任务结果动态决定下一个任务：
+
+```typescript
+const agent = new CodingAgent('conditional_workflow');
+
+agent.setTaskList([
+  {
+    key: 'classify',
+    desc: '分类任务',
+    actionHit: '判断任务类型',
+    expected: z.object({
+      type: z.enum(['simple', 'complex']),
+      confidence: z.number()
+    }),
+    // 🎯 根据分类结果选择不同的处理路径
+    nextTask: (params) => {
+      if (params.classify.type === 'simple') {
+        return 'simple_process';
+      } else {
+        return 'complex_process';
+      }
+    }
+  },
+  {
+    key: 'simple_process',
+    desc: '简单处理',
+    actionHit: '使用简单流程处理',
+    nextTask: 'final'  // 处理完跳到最终任务
+  },
+  {
+    key: 'complex_process',
+    desc: '复杂处理',
+    actionHit: '使用复杂流程处理'
+    // 不配置 nextTask，默认顺序执行到下一个任务
+  },
+  {
+    key: 'final',
+    desc: '最终汇总',
+    actionHit: (params) => {
+      // 可以访问执行过的任务结果
+      const type = params.classify.type;
+      const result = params[type === 'simple' ? 'simple_process' : 'complex_process'];
+      return `汇总 ${type} 类型的处理结果`;
+    }
+  }
+]);
+```
+
+**提前结束流程**
+
+返回 `null` 可以直接结束整个流程：
+
+```typescript
+const agent = new CodingAgent('early_termination');
+
+agent.setTaskList([
+  {
+    key: 'validate',
+    desc: '验证输入',
+    expected: z.object({ valid: z.boolean() }),
+    nextTask: (params) => {
+      // 如果验证失败，直接结束流程
+      if (!params.validate.valid) {
+        return null;  // 🎯 结束流程
+      }
+      return 'process';  // 继续执行
+    }
+  },
+  {
+    key: 'process',
+    desc: '处理数据',
+    // 只有验证通过才会执行到这里
+  }
+]);
+```
+
+**复杂分支示例：多路径工作流**
+
+```typescript
+const agent = new CodingAgent('multi_branch_workflow');
+
+agent.setTaskList([
+  {
+    key: 'analyze_requirement',
+    desc: '分析需求',
+    expected: z.object({
+      category: z.enum(['bug_fix', 'feature', 'refactor']),
+      priority: z.enum(['high', 'medium', 'low'])
+    }),
+    nextTask: (params) => {
+      const { category, priority } = params.analyze_requirement;
+      
+      // 高优先级bug直接修复
+      if (category === 'bug_fix' && priority === 'high') {
+        return 'emergency_fix';
+      }
+      
+      // 新功能需要设计
+      if (category === 'feature') {
+        return 'design_feature';
+      }
+      
+      // 重构需要评估
+      if (category === 'refactor') {
+        return 'assess_impact';
+      }
+      
+      // 其他情况走标准流程
+      return 'standard_process';
+    }
+  },
+  {
+    key: 'emergency_fix',
+    desc: '紧急修复',
+    nextTask: 'deploy'
+  },
+  {
+    key: 'design_feature',
+    desc: '设计新功能',
+    nextTask: 'implement'
+  },
+  {
+    key: 'assess_impact',
+    desc: '评估重构影响',
+    nextTask: (params) => {
+      const impact = params.assess_impact?.impact;
+      return impact === 'high' ? 'review' : 'implement';
+    }
+  },
+  {
+    key: 'standard_process',
+    desc: '标准处理流程'
+    // 默认顺序执行
+  },
+  {
+    key: 'implement',
+    desc: '实施变更'
+  },
+  {
+    key: 'review',
+    desc: '代码审查',
+    needApprove: true
+  },
+  {
+    key: 'deploy',
+    desc: '部署上线'
+  }
+]);
+```
+
+**nextTask 的特性：**
+
+1. **支持三种形式**：
+   - 字符串：静态跳转到指定任务
+   - 函数：动态决定下一个任务
+   - null：提前结束流程
+
+2. **函数参数**：
+   - 接收 `expectedParams`：所有已完成任务的验证结果
+   - 可以访问任何前置任务的数据
+
+3. **向后兼容**：
+   - 不配置 `nextTask` 时，自动按数组顺序执行
+   - 现有代码无需修改
+
+4. **错误处理**：
+   - 如果 `nextTask` 指向不存在的任务，返回 `null`
+   - 流程会优雅终止
+
+**最佳实践：**
+
+```typescript
+// ✅ 好的做法：清晰的条件逻辑
+nextTask: (params) => {
+  const result = params.previous_task;
+  
+  if (result.needsReview) return 'review';
+  if (result.isComplete) return 'finalize';
+  return 'continue_processing';
+}
+
+// ✅ 好的做法：有默认分支
+nextTask: (params) => {
+  switch (params.classify.type) {
+    case 'A': return 'process_a';
+    case 'B': return 'process_b';
+    default: return 'process_default';  // 总是有默认
+  }
+}
+
+// ❌ 避免：过于复杂的嵌套逻辑
+nextTask: (params) => {
+  if (params.a.x) {
+    if (params.b.y) {
+      if (params.c.z) {
+        // 太复杂了！
+      }
+    }
+  }
+  // 建议：拆分成多个任务，每个任务有简单的 nextTask
+}
+```
+
+**核心要点：**
+
+1. **nextTask 优先级最高** - 配置了 nextTask 就会忽略默认顺序
+2. **支持动态决策** - 通过函数形式实现复杂的流程控制
+3. **向后兼容** - 不配置时保持原有的线性执行
+4. **灵活控制流程** - 跳过、分支、循环、提前结束都可以实现
+
 ### 使用 template 提供 Few-Shot 示例
 
 `template` 就是给 AI 的 **Few-Shot 示例**，通过具体的代码或内容示例，让 AI 直观理解要输出什么样的格式。

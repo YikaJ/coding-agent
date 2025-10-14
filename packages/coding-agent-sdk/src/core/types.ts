@@ -26,6 +26,7 @@ export interface TaskConfig {
     template?: string | ((expectedParams: Record<string, any>) => string);
     expected?: z.ZodTypeAny;
     tools?: string[];
+    nextTask?: string | null | ((expectedParams: Record<string, any>) => string | null);  // 指定下一个任务，null 表示结束流程
     saveMemory?: 'file' | MemoryConfig;  // 保存记忆（支持字符串快捷方式或详细配置）
     useMemory?: string[] | ((expectedParams: Record<string, any>) => string[]);  // 召回指定任务的记忆
 }

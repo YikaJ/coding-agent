@@ -3,6 +3,7 @@ import z from "zod";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { CodingAgent } from "@tencent/coding-agent-sdk";
 import { TEMPLATES } from '../template.js';
+import SDK_DOCS from '../docs/SDK.js';
 import pkg from '../../package.json' with { type: 'json' };
 
 export default (server: McpServer) => {
@@ -30,6 +31,12 @@ export default (server: McpServer) => {
                 tool_name: z.string().min(1).describe('工具英文名，用作文件名和 agent 名字'),
                 tool_desc: z.string().min(1).describe('工具中文描述')
             })
+        },
+        {
+            key: 'load_sdk_docs',
+            desc: '加载 SDK 文档',
+            actionHit: '以下是 SDK 文档：\n' + SDK_DOCS,
+            needApprove: false
         },
         {
             key: 'generate_task_list',

@@ -242,12 +242,29 @@ export class TaskRepository {
         return this.tasks.get(this.taskOrder[0]) || null;
     }
 
-    getNextTask(currentTaskKey: string): Task | null {
+    getNextTask(currentTaskKey: string, expectedParams?: Record<string, any>): Task | null {
+        const currentTask = this.tasks.get(currentTaskKey);
+        
+        // 1. 优先检查开发者配置的 nextTask
+        if (currentTask?.config.nextTask !== undefined) {
+            const nextTaskKey = typeof currentTask.config.nextTask === 'function'
+                ? currentTask.config.nextTask(expectedParams || {})
+                : currentTask.config.nextTask;
+            
+            // 返回 null 表示流程结束
+            if (nextTaskKey === null) return null;
+            
+            // 返回指定的任务
+            return this.tasks.get(nextTaskKey) || null;
+        }
+        
+        // 2. 没有配置 nextTask，使用默认的顺序逻辑（向后兼容）
         const currentIndex = this.taskOrder.indexOf(currentTaskKey);
         if (currentIndex >= 0 && currentIndex < this.taskOrder.length - 1) {
             const nextKey = this.taskOrder[currentIndex + 1];
             return this.tasks.get(nextKey) || null;
         }
+        
         return null;
     }
 

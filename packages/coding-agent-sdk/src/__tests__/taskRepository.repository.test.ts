@@ -57,4 +57,61 @@ describe('TaskRepository', () => {
   });
 });
 
+describe('TaskRepository nextTask configuration', () => {
+  test('static nextTask string overrides default order', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      { key: 't1', desc: 'Task 1', nextTask: 't3' },
+      { key: 't2', desc: 'Task 2' },
+      { key: 't3', desc: 'Task 3' }
+    ]);
+
+    const next = repo.getNextTask('t1', {});
+    expect(next?.key).toBe('t3'); // 跳过 t2
+  });
+
+  test('dynamic nextTask function based on params', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      { 
+        key: 'classify', 
+        desc: 'Classify', 
+        nextTask: (params: Record<string, any>) => {
+          return params.classify?.type === 'simple' ? 'simple_path' : 'complex_path';
+        }
+      },
+      { key: 'simple_path', desc: 'Simple' },
+      { key: 'complex_path', desc: 'Complex' }
+    ]);
+
+    repo.setTaskResult('classify', { type: 'simple' });
+    const expectedParams = repo.getAllTaskResultsAsRecord();
+    
+    const next = repo.getNextTask('classify', expectedParams);
+    expect(next?.key).toBe('simple_path');
+  });
+
+  test('nextTask null ends workflow early', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      { key: 't1', desc: 'Task 1', nextTask: null },
+      { key: 't2', desc: 'Task 2' }
+    ]);
+
+    const next = repo.getNextTask('t1', {});
+    expect(next).toBeNull();
+  });
+
+  test('no nextTask config falls back to default order', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      { key: 't1', desc: 'Task 1' },
+      { key: 't2', desc: 'Task 2' }
+    ]);
+
+    const next = repo.getNextTask('t1', {});
+    expect(next?.key).toBe('t2'); // 默认顺序执行
+  });
+});
+
 
