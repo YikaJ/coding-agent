@@ -91,6 +91,7 @@ export default (server: McpServer) => {
   ],
   "scripts": {
     "build": "tsup",
+    "dev": "tsup --watch",
     "start": "tsx src/index.ts",
     "start:dist": "node dist/index.cjs",
     "inspector": "npx @modelcontextprotocol/inspector",

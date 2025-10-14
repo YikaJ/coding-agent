@@ -24,6 +24,13 @@ export class Logger {
     }
 
     /**
+     * 获取当前是否为 verbose 模式
+     */
+    isVerbose(): boolean {
+        return this.verbose;
+    }
+
+    /**
      * 检测是否开启 verbose 模式
      * 优先级：命令行参数 --verbose > 环境变量 CODING_AGENT_VERBOSE
      */
@@ -55,6 +62,45 @@ export class Logger {
      */
     async log(message: string): Promise<void> {
         await this.logWithTag('TOOL', message);
+    }
+
+    /**
+     * 关键信息日志 - 总是输出到 stderr 和文件（如果 verbose）
+     * 用于启动、初始化等关键操作
+     * @param message 日志消息
+     */
+    info(message: string): void {
+        const timestamp = new Date().toISOString();
+        const logLine = `[${timestamp}] [INFO] ${message}`;
+        
+        // 总是输出到 stderr（不影响 MCP stdio 协议）
+        console.error(logLine);
+        
+        // 如果是 verbose 模式，也写入文件
+        if (this.verbose) {
+            this.logWithTag('INFO', message).catch(() => {
+                // 忽略文件写入错误
+            });
+        }
+    }
+
+    /**
+     * 错误日志 - 总是输出到 stderr 和文件（如果 verbose）
+     * @param message 错误消息
+     */
+    error(message: string): void {
+        const timestamp = new Date().toISOString();
+        const logLine = `[${timestamp}] [ERROR] ${message}`;
+        
+        // 总是输出到 stderr
+        console.error(logLine);
+        
+        // 如果是 verbose 模式，也写入文件
+        if (this.verbose) {
+            this.logWithTag('ERROR', message).catch(() => {
+                // 忽略文件写入错误
+            });
+        }
     }
 
     /**

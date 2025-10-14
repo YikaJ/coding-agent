@@ -228,30 +228,84 @@ export class TaskRepository {
     private rootTasks: Task[] = [];
     private taskMap: Map<string, Task> = new Map();
     private taskResults: Map<string, any> = new Map();
+    private logger?: any; // Logger 类型，避免循环依赖
+
+    setLogger(logger: any): void {
+        this.logger = logger;
+    }
 
     saveAll(taskConfigs: TaskConfig[]): void {
         this.rootTasks = [];
         this.taskMap.clear();
         
+        this.log('info', `Starting to register tasks...`);
+        this.log('info', `Root task configs count: ${taskConfigs.length}`);
+        
         for (const config of taskConfigs) {
             const task = new Task(config, null);
             this.rootTasks.push(task);
+            this.log('info', `Registering root task: "${task.key}"`);
             this.registerTaskRecursive(task);
+        }
+        
+        this.log('info', `Registration complete. Total tasks registered: ${this.taskMap.size}`);
+        if (this.logger?.isVerbose()) {
+            this.log('info', `All registered task keys: ${Array.from(this.taskMap.keys()).join(', ')}`);
         }
     }
 
     private registerTaskRecursive(task: Task): void {
+        const parentInfo = task.parent 
+            ? `parent="${task.parent.key}", level=${task.level}` 
+            : 'root task, level=0';
+        
+        if (this.logger?.isVerbose()) {
+            this.log('info', `Attempting to register task: "${task.key}" (${parentInfo})`);
+        }
+        
         if (this.taskMap.has(task.key)) {
+            const existingTask = this.taskMap.get(task.key)!;
+            const existingParentInfo = existingTask.parent 
+                ? `parent="${existingTask.parent.key}", level=${existingTask.level}` 
+                : 'root task, level=0';
+            
+            this.log('error', `❌ DUPLICATE TASK KEY DETECTED!`);
+            this.log('error', `Task key: "${task.key}"`);
+            this.log('error', `First registration: ${existingParentInfo}`);
+            this.log('error', `Second registration: ${parentInfo}`);
+            this.log('error', `All registered task keys so far: ${Array.from(this.taskMap.keys()).join(', ')}`);
+            
             throw new Error(
                 `Duplicate task key "${task.key}". ` +
-                `All task keys must be globally unique, including sub-tasks.`
+                `All task keys must be globally unique, including sub-tasks.\n` +
+                `First registration: ${existingParentInfo}\n` +
+                `Second registration: ${parentInfo}`
             );
         }
         
         this.taskMap.set(task.key, task);
         
+        if (this.logger?.isVerbose()) {
+            this.log('info', `✓ Successfully registered task: "${task.key}"`);
+            
+            const subTasks = task.getSubTasks();
+            if (subTasks.length > 0) {
+                this.log('info', `Task "${task.key}" has ${subTasks.length} sub-tasks: ${subTasks.map(t => t.key).join(', ')}`);
+            }
+        }
+        
         for (const subTask of task.getSubTasks()) {
             this.registerTaskRecursive(subTask);
+        }
+    }
+
+    private log(level: 'info' | 'error', message: string): void {
+        const prefixedMessage = `[TaskRepository] ${message}`;
+        if (this.logger) {
+            this.logger[level](prefixedMessage);
+        } else {
+            // 降级到 console.error（输出到 stderr）
+            console.error(`[${new Date().toISOString()}] [${level.toUpperCase()}] ${prefixedMessage}`);
         }
     }
 

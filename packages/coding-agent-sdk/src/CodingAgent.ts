@@ -28,11 +28,18 @@ export class CodingAgent {
         // Logger 会自动检测命令行参数 --verbose 和环境变量
         this.logger = new Logger('.coding-agent/debug.log', options?.verbose);
         
+        // 将 logger 传递给 TaskRepository
+        this.taskRepository.setLogger(this.logger);
+        
         this.executor = new TaskExecutor(
             validationService,
             this.taskRepository,
             this.logger
         );
+        
+        // 启动日志
+        this.logger.info(`CodingAgent "${name}" initialized`);
+        this.logger.info(`Verbose mode: ${this.logger.isVerbose() ? 'enabled' : 'disabled'}`);
     }
 
     /**
@@ -47,8 +54,14 @@ export class CodingAgent {
      * 设置任务列表
      */
     setTaskList(taskConfigs: TaskConfig[]): this {
-        this.taskRepository.saveAll(taskConfigs);
-        return this;
+        try {
+            this.taskRepository.saveAll(taskConfigs);
+            return this;
+        } catch (error) {
+            // 记录错误并重新抛出
+            this.logger.error(`Failed to set task list: ${error instanceof Error ? error.message : String(error)}`);
+            throw error;
+        }
     }
 
     /**
@@ -89,6 +102,7 @@ export class CodingAgent {
             // 首次 execute_task 时生成 runId
             if (input.action === ACTION_TYPE.EXECUTE_TASK && !this.currentRunId) {
                 this.currentRunId = `${Date.now()}`;
+                this.logger.info(`New execution started, runId: ${this.currentRunId}`);
                 await this.logger.sdkLog(`Generated new runId: ${this.currentRunId}`);
             }
 
@@ -131,9 +145,12 @@ export class CodingAgent {
             return JSON.stringify(result, null, 2);
 
         } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            this.logger.error(`Execution failed for action "${input.action}": ${errorMessage}`);
+            
             const errorResult = {
                 success: false,
-                error: error instanceof Error ? error.message : String(error),
+                error: errorMessage,
                 action: input.action,
                 timestamp: Date.now()
             };
