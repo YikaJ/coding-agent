@@ -27,6 +27,7 @@ export interface TaskConfig {
     expected?: z.ZodTypeAny;
     tools?: string[];
     nextTask?: string | null | ((expectedParams: Record<string, any>) => string | null);  // 指定下一个任务，null 表示结束流程
+    subTaskList?: TaskConfig[];  // 支持嵌套子任务，最大 5 层
     saveMemory?: 'file' | MemoryConfig;  // 保存记忆（支持字符串快捷方式或详细配置）
     useMemory?: string[] | ((expectedParams: Record<string, any>) => string[]);  // 召回指定任务的记忆
 }
@@ -75,3 +76,6 @@ export interface MemoryContent {
     validationSchema?: any;
     prompt?: string;
 }
+
+// 常量定义
+export const MAX_NESTING_LEVEL = 5;  // 最大任务嵌套层级

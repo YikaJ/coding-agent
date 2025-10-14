@@ -1640,6 +1640,287 @@ nextTask: (params) => {
 3. **向后兼容** - 不配置时保持原有的线性执行
 4. **灵活控制流程** - 跳过、分支、循环、提前结束都可以实现
 
+### 使用 subTaskList 实现任务组嵌套
+
+`subTaskList` 允许你将复杂任务分解为多个子任务，形成树状的任务结构，支持最大 5 层嵌套。
+
+**核心作用：**
+- **任务分组**：将相关任务组织在一起
+- **层级结构**：清晰表达任务的从属关系
+- **自动执行**：子任务按顺序自动执行
+- **失败传播**：子任务失败会导致父任务失败
+
+**基础用法**
+
+```typescript
+const agent = new CodingAgent('scaffold_generator');
+
+agent.setTaskList([
+  {
+    key: 'setup_project',
+    desc: '设置项目',
+    subTaskList: [
+      {
+        key: 'create_structure',
+        desc: '创建目录结构',
+        expected: z.object({ created: z.boolean() })
+      },
+      {
+        key: 'init_git',
+        desc: '初始化 Git',
+        expected: z.object({ initialized: z.boolean() })
+      }
+    ],
+    nextTask: 'install_deps'  // 子任务完成后跳转
+  },
+  {
+    key: 'install_deps',
+    desc: '安装依赖'
+  }
+]);
+
+// 执行顺序：
+// setup_project (进入) → create_structure → init_git → (退出) → install_deps
+```
+
+**多层嵌套（最大 5 层）**
+
+```typescript
+agent.setTaskList([
+  {
+    key: 'create_react_app',
+    desc: '创建 React 应用',
+    subTaskList: [
+      {
+        key: 'basic_setup',
+        desc: '基础设置',
+        subTaskList: [
+          { key: 'create_dirs', desc: '创建目录' },
+          { key: 'init_package', desc: '初始化 package.json' }
+        ]
+      },
+      {
+        key: 'advanced_config',
+        desc: '高级配置',
+        subTaskList: [
+          {
+            key: 'webpack_config',
+            desc: '配置 Webpack',
+            subTaskList: [
+              { key: 'webpack_entry', desc: '配置入口' },
+              { key: 'webpack_output', desc: '配置输出' }
+            ]
+          },
+          { key: 'eslint_config', desc: '配置 ESLint' }
+        ]
+      }
+    ]
+  }
+]);
+
+// 执行顺序（深度优先）：
+// create_react_app → basic_setup → create_dirs → init_package 
+// → advanced_config → webpack_config → webpack_entry → webpack_output
+// → eslint_config
+```
+
+**与 nextTask 配合使用**
+
+```typescript
+agent.setTaskList([
+  {
+    key: 'select_framework',
+    desc: '选择框架',
+    expected: z.object({ framework: z.enum(['react', 'vue']) }),
+    nextTask: (params) => `create_${params.select_framework.framework}`
+  },
+  {
+    key: 'create_react',
+    desc: '创建 React 项目',
+    subTaskList: [
+      { 
+        key: 'react_step1', 
+        desc: '步骤 1',
+        expected: z.object({ done: z.boolean() })
+      },
+      { 
+        key: 'react_step2', 
+        desc: '步骤 2', 
+        nextTask: 'final'  // 子任务可以跳到根任务
+      },
+      { 
+        key: 'react_step3', 
+        desc: '步骤 3'  // 会被跳过
+      }
+    ]
+  },
+  {
+    key: 'final',
+    desc: '最终任务'
+  }
+]);
+```
+
+**参数传递（扁平存储）**
+
+子任务可以访问所有已完成任务的结果（扁平存储）：
+
+```typescript
+agent.setTaskList([
+  {
+    key: 'parent',
+    desc: '父任务',
+    subTaskList: [
+      {
+        key: 'child1',
+        desc: '子任务 1',
+        expected: z.object({ value: z.number() })
+      },
+      {
+        key: 'child2',
+        desc: '子任务 2',
+        actionHit: (params) => {
+          // 可以直接访问 child1 的结果
+          const value = params.child1.value;
+          return `使用 child1 的值：${value}`;
+        }
+      }
+    ]
+  }
+]);
+```
+
+**nextTask 作用域规则**
+
+为了保持流程清晰，nextTask 有作用域限制：
+
+- ✅ **允许**：跳到同层的兄弟任务
+- ✅ **允许**：跳到根任务
+- ❌ **禁止**：跨越不同父任务的子任务
+
+```typescript
+// ✅ 允许的跳转
+{
+  key: 'parent',
+  subTaskList: [
+    { key: 'child1', nextTask: 'child3' },  // ✅ 跳到兄弟
+    { key: 'child2' },
+    { key: 'child3', nextTask: 'root_task' }  // ✅ 跳到根任务
+  ]
+}
+
+// ❌ 禁止的跳转
+{
+  key: 'parent1',
+  subTaskList: [
+    { key: 'child1', nextTask: 'child_of_parent2' }  // ❌ 跨父任务
+  ]
+},
+{
+  key: 'parent2',
+  subTaskList: [
+    { key: 'child_of_parent2' }
+  ]
+}
+```
+
+**失败传播机制**
+
+子任务失败会自动导致所有祖先任务失败：
+
+```typescript
+// 任务结构：
+// create_app
+//   ├─ setup
+//   │   ├─ step1
+//   │   └─ step2  ← 失败
+//   └─ config
+
+// 如果 step2 失败：
+// step2 (FAILED)
+//   → setup (FAILED)
+//     → create_app (FAILED)
+```
+
+**使用场景示例：脚手架生成器**
+
+```typescript
+const agent = new CodingAgent('project_scaffold');
+
+agent.setTaskList([
+  {
+    key: 'select_type',
+    desc: '选择项目类型',
+    expected: z.object({ 
+      type: z.enum(['web', 'mobile', 'api']) 
+    }),
+    nextTask: (params) => `create_${params.select_type.type}_project`
+  },
+  
+  // Web 项目脚手架
+  {
+    key: 'create_web_project',
+    desc: '创建 Web 项目',
+    subTaskList: [
+      {
+        key: 'web_frontend',
+        desc: '前端设置',
+        subTaskList: [
+          { key: 'create_react_app', desc: '创建 React 应用' },
+          { key: 'setup_routing', desc: '设置路由' },
+          { key: 'add_ui_library', desc: '添加 UI 库' }
+        ]
+      },
+      {
+        key: 'web_backend',
+        desc: '后端设置',
+        subTaskList: [
+          { key: 'create_express', desc: '创建 Express 服务' },
+          { key: 'setup_database', desc: '设置数据库' },
+          { key: 'add_auth', desc: '添加认证' }
+        ]
+      }
+    ],
+    nextTask: 'finalize'
+  },
+  
+  // API 项目脚手架
+  {
+    key: 'create_api_project',
+    desc: '创建 API 项目',
+    subTaskList: [
+      { key: 'create_fastify', desc: '创建 Fastify 应用' },
+      { key: 'setup_swagger', desc: '设置 Swagger 文档' }
+    ],
+    nextTask: 'finalize'
+  },
+  
+  {
+    key: 'finalize',
+    desc: '最终设置',
+    subTaskList: [
+      { key: 'install_deps', desc: '安装依赖' },
+      { key: 'run_tests', desc: '运行测试' },
+      { key: 'generate_readme', desc: '生成 README' }
+    ]
+  }
+]);
+```
+
+**限制和注意事项**
+
+1. **最大嵌套深度**：5 层（level 0-4）
+2. **全局唯一 key**：所有任务的 key 必须全局唯一，包括子任务
+3. **作用域限制**：nextTask 只能跳到同层或根任务
+4. **失败传播**：子任务失败会导致父任务失败
+
+**核心要点：**
+
+1. **subTaskList 是树状结构** - 天然表达任务的层级关系
+2. **自动顺序执行** - 子任务按数组顺序依次执行，深度优先
+3. **失败向上传播** - 保证数据完整性和流程可靠性
+4. **可与 nextTask 组合** - 实现复杂的流程控制
+
 ### 使用 template 提供 Few-Shot 示例
 
 `template` 就是给 AI 的 **Few-Shot 示例**，通过具体的代码或内容示例，让 AI 直观理解要输出什么样的格式。

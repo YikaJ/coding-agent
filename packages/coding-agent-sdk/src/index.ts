@@ -7,6 +7,7 @@ export { CodingAgent } from './CodingAgent.js';
 export { 
     ACTION_TYPE, 
     TaskStateEnum,
+    MAX_NESTING_LEVEL,
     type TaskConfig,
     type ActionInput,
     type MemoryContent,

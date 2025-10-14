@@ -1,5 +1,5 @@
 import z from "zod";
-import { TaskConfig, TaskStateEnum } from './types.js';
+import { TaskConfig, TaskStateEnum, MAX_NESTING_LEVEL } from './types.js';
 
 /**
  * 任务状态值对象
@@ -40,14 +40,37 @@ export class TaskState {
 export class Task {
     public readonly key: string;
     public readonly config: TaskConfig;
+    public readonly parent: Task | null;
+    public readonly level: number;
     private currentState: TaskState;
+    private subTasks: Task[] = [];
 
-    constructor(config: TaskConfig, initialState: TaskStateEnum = TaskStateEnum.PENDING) {
+    constructor(config: TaskConfig, parent: Task | null = null, initialState: TaskStateEnum = TaskStateEnum.PENDING) {
         this.key = config.key;
         this.config = config;
+        this.parent = parent;
+        this.level = parent ? parent.level + 1 : 0;
+        
+        // 检查嵌套深度
+        if (this.level >= MAX_NESTING_LEVEL) {
+            throw new Error(
+                `Task nesting level exceeds maximum (${MAX_NESTING_LEVEL}). ` +
+                `Task "${config.key}" is at level ${this.level + 1}.`
+            );
+        }
+        
         this.currentState = new TaskState(initialState, {
-            startedAt: initialState === TaskStateEnum.RUNNING ? Date.now() : undefined
+            startedAt: initialState === TaskStateEnum.RUNNING ? Date.now() : undefined,
+            level: this.level,
+            parentKey: parent?.key
         });
+        
+        // 递归创建子任务
+        if (config.subTaskList) {
+            this.subTasks = config.subTaskList.map(
+                subConfig => new Task(subConfig, this, initialState)
+            );
+        }
     }
 
     isValidationRequired(): boolean {
@@ -169,43 +192,90 @@ export class Task {
         return this.currentState.metadata;
     }
 
+    // 子任务相关方法
+    getSubTasks(): Task[] {
+        return this.subTasks;
+    }
+
+    hasSubTasks(): boolean {
+        return this.subTasks.length > 0;
+    }
+
+    isRootTask(): boolean {
+        return this.parent === null;
+    }
+
+    getSiblings(): Task[] {
+        if (!this.parent) return [];
+        return this.parent.getSubTasks();
+    }
+
+    getNextSibling(): Task | null {
+        const siblings = this.getSiblings();
+        const index = siblings.findIndex(t => t.key === this.key);
+        if (index >= 0 && index < siblings.length - 1) {
+            return siblings[index + 1];
+        }
+        return null;
+    }
+
 }
 
 /**
  * 任务仓库 - 管理任务和任务结果，支持状态统计
  */
 export class TaskRepository {
-    private tasks: Map<string, Task> = new Map();
-    private taskOrder: string[] = [];
+    private rootTasks: Task[] = [];
+    private taskMap: Map<string, Task> = new Map();
     private taskResults: Map<string, any> = new Map();
 
     saveAll(taskConfigs: TaskConfig[]): void {
-        this.tasks.clear();
-        this.taskOrder = [];
+        this.rootTasks = [];
+        this.taskMap.clear();
         
         for (const config of taskConfigs) {
-            const task = new Task(config);
-            this.tasks.set(task.key, task);
-            this.taskOrder.push(task.key);
+            const task = new Task(config, null);
+            this.rootTasks.push(task);
+            this.registerTaskRecursive(task);
+        }
+    }
+
+    private registerTaskRecursive(task: Task): void {
+        if (this.taskMap.has(task.key)) {
+            throw new Error(
+                `Duplicate task key "${task.key}". ` +
+                `All task keys must be globally unique, including sub-tasks.`
+            );
+        }
+        
+        this.taskMap.set(task.key, task);
+        
+        for (const subTask of task.getSubTasks()) {
+            this.registerTaskRecursive(subTask);
         }
     }
 
     // 状态管理方法
     transitionTaskTo(taskKey: string, newState: TaskStateEnum): void {
-        const task = this.tasks.get(taskKey);
+        const task = this.taskMap.get(taskKey);
         if (task) {
             task.transitionTo(newState);
+            
+            // 子任务失败，父任务也失败
+            if (newState === TaskStateEnum.FAILED && task.parent) {
+                this.transitionTaskTo(task.parent.key, TaskStateEnum.FAILED);
+            }
         }
     }
 
     getTaskState(taskKey: string): TaskState | null {
-        const task = this.tasks.get(taskKey);
+        const task = this.taskMap.get(taskKey);
         return task ? task.getCurrentState() : null;
     }
 
     getAllTaskStates(): Map<string, TaskState> {
         const states = new Map<string, TaskState>();
-        for (const [key, task] of this.tasks) {
+        for (const [key, task] of this.taskMap) {
             states.set(key, task.getCurrentState());
         }
         return states;
@@ -217,55 +287,140 @@ export class TaskRepository {
         running: number;
         completed: number;
         failed: number;
+        byLevel?: Array<{ level: number; total: number; completed: number }>;
     } {
-        const tasks = Array.from(this.tasks.values());
+        const tasks = Array.from(this.taskMap.values());
+        const byLevel = new Map<number, { total: number; completed: number }>();
+        
+        for (const task of tasks) {
+            if (!byLevel.has(task.level)) {
+                byLevel.set(task.level, { total: 0, completed: 0 });
+            }
+            const stats = byLevel.get(task.level)!;
+            stats.total++;
+            if (task.isCompleted()) stats.completed++;
+        }
         
         return {
             total: tasks.length,
             pending: tasks.filter(t => t.isPending()).length,
             running: tasks.filter(t => t.isRunning()).length,
             completed: tasks.filter(t => t.isCompleted()).length,
-            failed: tasks.filter(t => t.isFailed()).length
+            failed: tasks.filter(t => t.isFailed()).length,
+            byLevel: Array.from(byLevel.entries()).map(([level, stats]) => ({
+                level,
+                ...stats
+            }))
         };
     }
 
     findByKey(key: string): Task | null {
-        return this.tasks.get(key) || null;
+        return this.taskMap.get(key) || null;
     }
 
     findAll(): Task[] {
-        return this.taskOrder.map(key => this.tasks.get(key)!);
+        return Array.from(this.taskMap.values());
     }
 
     getFirstTask(): Task | null {
-        if (this.taskOrder.length === 0) return null;
-        return this.tasks.get(this.taskOrder[0]) || null;
+        return this.rootTasks[0] || null;
     }
 
     getNextTask(currentTaskKey: string, expectedParams?: Record<string, any>): Task | null {
-        const currentTask = this.tasks.get(currentTaskKey);
+        const currentTask = this.findByKey(currentTaskKey);
+        if (!currentTask) return null;
         
-        // 1. 优先检查开发者配置的 nextTask
-        if (currentTask?.config.nextTask !== undefined) {
+        // 1. 如果当前任务有子任务，进入第一个子任务
+        if (currentTask.hasSubTasks()) {
+            return currentTask.getSubTasks()[0];
+        }
+        
+        // 2. 如果配置了 nextTask
+        if (currentTask.config.nextTask !== undefined) {
             const nextTaskKey = typeof currentTask.config.nextTask === 'function'
                 ? currentTask.config.nextTask(expectedParams || {})
                 : currentTask.config.nextTask;
             
-            // 返回 null 表示流程结束
             if (nextTaskKey === null) return null;
             
-            // 返回指定的任务
-            return this.tasks.get(nextTaskKey) || null;
+            const targetTask = this.findByKey(nextTaskKey);
+            if (targetTask) {
+                // 验证作用域
+                if (!this.isValidNextTaskScope(currentTask, targetTask)) {
+                    throw new Error(
+                        `Invalid nextTask: "${currentTask.key}" cannot jump to "${targetTask.key}". ` +
+                        `nextTask can only jump to sibling tasks or root tasks.`
+                    );
+                }
+                return targetTask;
+            }
         }
         
-        // 2. 没有配置 nextTask，使用默认的顺序逻辑（向后兼容）
-        const currentIndex = this.taskOrder.indexOf(currentTaskKey);
-        if (currentIndex >= 0 && currentIndex < this.taskOrder.length - 1) {
-            const nextKey = this.taskOrder[currentIndex + 1];
-            return this.tasks.get(nextKey) || null;
+        // 3. 检查下一个兄弟任务
+        const nextSibling = currentTask.getNextSibling();
+        if (nextSibling) {
+            return nextSibling;
+        }
+        
+        // 4. 向上递归到父任务的下一个任务
+        if (currentTask.parent) {
+            return this.getNextTaskAfterParent(currentTask.parent, expectedParams);
+        }
+        
+        // 5. 检查下一个根任务
+        const rootIndex = this.rootTasks.findIndex(t => t.key === currentTask.key);
+        if (rootIndex >= 0 && rootIndex < this.rootTasks.length - 1) {
+            return this.rootTasks[rootIndex + 1];
         }
         
         return null;
+    }
+    
+    private getNextTaskAfterParent(parentTask: Task, expectedParams?: Record<string, any>): Task | null {
+        // 检查父任务的 nextTask
+        if (parentTask.config.nextTask !== undefined) {
+            const nextTaskKey = typeof parentTask.config.nextTask === 'function'
+                ? parentTask.config.nextTask(expectedParams || {})
+                : parentTask.config.nextTask;
+            
+            if (nextTaskKey === null) return null;
+            
+            const targetTask = this.findByKey(nextTaskKey);
+            if (targetTask) return targetTask;
+        }
+        
+        // 检查父任务的下一个兄弟
+        const nextSibling = parentTask.getNextSibling();
+        if (nextSibling) {
+            return nextSibling;
+        }
+        
+        // 继续向上递归
+        if (parentTask.parent) {
+            return this.getNextTaskAfterParent(parentTask.parent, expectedParams);
+        }
+        
+        // 父任务是根任务，检查下一个根任务
+        const rootIndex = this.rootTasks.findIndex(t => t.key === parentTask.key);
+        if (rootIndex >= 0 && rootIndex < this.rootTasks.length - 1) {
+            return this.rootTasks[rootIndex + 1];
+        }
+        
+        return null;
+    }
+    
+    private isValidNextTaskScope(fromTask: Task, toTask: Task): boolean {
+        // 可以跳到根任务
+        if (toTask.isRootTask()) {
+            return true;
+        }
+        
+        // 可以跳到同层任务（相同父任务）
+        if (fromTask.parent === toTask.parent) {
+            return true;
+        }
+        
+        return false;
     }
 
     // 任务结果管理

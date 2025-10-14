@@ -1,5 +1,6 @@
 import z from 'zod';
 import { TaskRepository, Task } from '../core/Task.js';
+import { TaskStateEnum } from '../core/types.js';
 
 describe('TaskRepository', () => {
   test('saveAll, findByKey, order navigation', () => {
@@ -111,6 +112,168 @@ describe('TaskRepository nextTask configuration', () => {
 
     const next = repo.getNextTask('t1', {});
     expect(next?.key).toBe('t2'); // 默认顺序执行
+  });
+});
+
+describe('TaskRepository with subTaskList', () => {
+  test('executes sub-tasks in order', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'parent',
+        desc: 'Parent task',
+        subTaskList: [
+          { key: 'child1', desc: 'Child 1' },
+          { key: 'child2', desc: 'Child 2' }
+        ]
+      }
+    ]);
+    
+    const next1 = repo.getNextTask('parent', {});
+    expect(next1?.key).toBe('child1');
+    
+    const next2 = repo.getNextTask('child1', {});
+    expect(next2?.key).toBe('child2');
+    
+    const next3 = repo.getNextTask('child2', {});
+    expect(next3).toBeNull();
+  });
+  
+  test('supports multi-level nesting up to 5 levels', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'l0', desc: 'Level 0',
+        subTaskList: [{
+          key: 'l1', desc: 'Level 1',
+          subTaskList: [{
+            key: 'l2', desc: 'Level 2',
+            subTaskList: [{
+              key: 'l3', desc: 'Level 3',
+              subTaskList: [{
+                key: 'l4', desc: 'Level 4'
+              }]
+            }]
+          }]
+        }]
+      }
+    ]);
+    
+    expect(repo.getNextTask('l0', {})?.key).toBe('l1');
+    expect(repo.getNextTask('l1', {})?.key).toBe('l2');
+    expect(repo.getNextTask('l2', {})?.key).toBe('l3');
+    expect(repo.getNextTask('l3', {})?.key).toBe('l4');
+  });
+  
+  test('throws error when nesting exceeds 5 levels', () => {
+    expect(() => {
+      new TaskRepository().saveAll([
+        {
+          key: 'l0', desc: 'Level 0',
+          subTaskList: [{
+            key: 'l1', desc: 'Level 1',
+            subTaskList: [{
+              key: 'l2', desc: 'Level 2',
+              subTaskList: [{
+                key: 'l3', desc: 'Level 3',
+                subTaskList: [{
+                  key: 'l4', desc: 'Level 4',
+                  subTaskList: [{
+                    key: 'l5', desc: 'Level 5'
+                  }]
+                }]
+              }]
+            }]
+          }]
+        }
+      ]);
+    }).toThrow(/nesting level exceeds maximum/);
+  });
+  
+  test('nextTask can jump to sibling task', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'parent', desc: 'Parent',
+        subTaskList: [
+          { key: 'child1', desc: 'Child 1', nextTask: 'child3' },
+          { key: 'child2', desc: 'Child 2' },
+          { key: 'child3', desc: 'Child 3' }
+        ]
+      }
+    ]);
+    
+    const next = repo.getNextTask('child1', {});
+    expect(next?.key).toBe('child3');
+  });
+  
+  test('nextTask can jump to root task', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'task1', desc: 'Task 1',
+        subTaskList: [
+          { key: 'sub1', desc: 'Sub 1', nextTask: 'task2' }
+        ]
+      },
+      { key: 'task2', desc: 'Task 2' }
+    ]);
+    
+    const next = repo.getNextTask('sub1', {});
+    expect(next?.key).toBe('task2');
+  });
+  
+  test('throws error when nextTask jumps across different parent tasks', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'parent1', desc: 'Parent 1',
+        subTaskList: [
+          { key: 'child1', desc: 'Child 1', nextTask: 'child2' }
+        ]
+      },
+      {
+        key: 'parent2', desc: 'Parent 2',
+        subTaskList: [
+          { key: 'child2', desc: 'Child 2' }
+        ]
+      }
+    ]);
+    
+    expect(() => {
+      repo.getNextTask('child1', {});
+    }).toThrow(/Invalid nextTask.*cannot jump/);
+  });
+  
+  test('throws error on duplicate task keys across levels', () => {
+    expect(() => {
+      new TaskRepository().saveAll([
+        { key: 'task1', desc: 'Task 1' },
+        {
+          key: 'parent', desc: 'Parent',
+          subTaskList: [
+            { key: 'task1', desc: 'Duplicate' }
+          ]
+        }
+      ]);
+    }).toThrow(/Duplicate task key/);
+  });
+  
+  test('sub-task failure propagates to parent', () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'parent', desc: 'Parent',
+        subTaskList: [
+          { key: 'child', desc: 'Child' }
+        ]
+      }
+    ]);
+    
+    repo.transitionTaskTo('child', TaskStateEnum.FAILED);
+    
+    const parent = repo.findByKey('parent');
+    expect(parent?.isFailed()).toBe(true);
   });
 });
 
