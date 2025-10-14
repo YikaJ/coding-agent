@@ -1648,9 +1648,27 @@ nextTask: (params) => {
 - **任务分组**：将相关任务组织在一起
 - **层级结构**：清晰表达任务的从属关系
 - **自动执行**：子任务按顺序自动执行
+- **参数收集**：父任务可以收集全局参数供子任务使用
 - **失败传播**：子任务失败会导致父任务失败
 
-**基础用法**
+**执行顺序（重要）：**
+
+父任务本身也是可执行的任务：
+1. 先执行父任务（可以有 actionHit、expected、action）
+2. 父任务完成后，自动执行第一个子任务
+3. 所有子任务按顺序执行完毕
+4. 执行父任务的 nextTask（如果有）
+
+```
+执行流程：
+parent (执行并收集参数)
+  → child1 (使用 parent 的参数)
+  → child2 (使用 parent 的参数)
+  → (所有子任务完成)
+→ parent.nextTask
+```
+
+**基础用法：简单分组**
 
 ```typescript
 const agent = new CodingAgent('scaffold_generator');
@@ -1659,19 +1677,22 @@ agent.setTaskList([
   {
     key: 'setup_project',
     desc: '设置项目',
+    // 父任务没有自己的逻辑，纯粹作为分组
     subTaskList: [
       {
         key: 'create_structure',
         desc: '创建目录结构',
+        actionHit: '创建 src、public 等目录',
         expected: z.object({ created: z.boolean() })
       },
       {
         key: 'init_git',
         desc: '初始化 Git',
+        actionHit: '执行 git init',
         expected: z.object({ initialized: z.boolean() })
       }
     ],
-    nextTask: 'install_deps'  // 子任务完成后跳转
+    nextTask: 'install_deps'
   },
   {
     key: 'install_deps',
@@ -1680,7 +1701,79 @@ agent.setTaskList([
 ]);
 
 // 执行顺序：
-// setup_project (进入) → create_structure → init_git → (退出) → install_deps
+// setup_project → create_structure → init_git → install_deps
+```
+
+**高级用法：父任务收集参数**
+
+父任务可以先收集全局参数，子任务使用这些参数执行具体步骤：
+
+```typescript
+const agent = new CodingAgent('project_creator');
+
+agent.setTaskList([
+  {
+    key: 'setup_react_project',
+    desc: '设置 React 项目',
+    // 🎯 父任务先收集配置
+    actionHit: '询问用户项目配置：项目名称、端口号、是否使用 TypeScript',
+    expected: z.object({
+      projectName: z.string(),
+      port: z.number(),
+      useTypeScript: z.boolean()
+    }),
+    // 🎯 子任务使用父任务收集的参数
+    subTaskList: [
+      {
+        key: 'create_structure',
+        desc: '创建项目结构',
+        actionHit: (params) => {
+          const config = params.setup_react_project;
+          return `创建项目 "${config.projectName}" 的目录结构，` +
+                 `${config.useTypeScript ? '使用 TypeScript' : '使用 JavaScript'}`;
+        },
+        expected: z.object({ created: z.boolean() })
+      },
+      {
+        key: 'config_webpack',
+        desc: '配置 Webpack',
+        actionHit: (params) => {
+          const config = params.setup_react_project;
+          return `配置 Webpack，开发服务器端口：${config.port}`;
+        },
+        expected: z.object({ configured: z.boolean() })
+      },
+      {
+        key: 'create_entry',
+        desc: '创建入口文件',
+        actionHit: (params) => {
+          const config = params.setup_react_project;
+          const ext = config.useTypeScript ? 'tsx' : 'jsx';
+          return `创建 src/index.${ext} 入口文件`;
+        },
+        expected: z.object({ created: z.boolean() })
+      }
+    ],
+    nextTask: 'install_deps'
+  },
+  {
+    key: 'install_deps',
+    desc: '安装依赖',
+    actionHit: (params) => {
+      const deps = params.setup_react_project.useTypeScript 
+        ? 'react react-dom typescript @types/react @types/react-dom'
+        : 'react react-dom';
+      return `安装依赖：${deps}`;
+    }
+  }
+]);
+
+// 执行顺序：
+// 1. setup_react_project (收集：projectName="my-app", port=3000, useTypeScript=true)
+// 2. create_structure (使用 parent 参数)
+// 3. config_webpack (使用 parent 参数)
+// 4. create_entry (使用 parent 参数)
+// 5. install_deps (使用 parent 参数)
 ```
 
 **多层嵌套（最大 5 层）**
@@ -1920,6 +2013,137 @@ agent.setTaskList([
 2. **自动顺序执行** - 子任务按数组顺序依次执行，深度优先
 3. **失败向上传播** - 保证数据完整性和流程可靠性
 4. **可与 nextTask 组合** - 实现复杂的流程控制
+
+### nextTask vs subTaskList：如何选择？
+
+两个功能看起来都在控制"下一步执行什么"，但解决的问题不同：
+
+| 对比维度 | nextTask | subTaskList |
+|---------|----------|-------------|
+| **本质** | 横向流程控制（跳转） | 纵向结构组织（分解） |
+| **解决的问题** | 条件分支、跳过任务 | 任务分组、逻辑分解 |
+| **执行方式** | 跳转到指定任务 | 顺序执行所有子任务 |
+| **是否可选** | 某些任务可能不执行 | 所有子任务都会执行 |
+| **典型场景** | if-else 分支 | 脚手架生成 |
+
+**使用 nextTask 的场景：**
+
+✅ 需要**条件分支**（根据结果选择不同路径）
+```typescript
+{
+  key: 'check_type',
+  nextTask: (params) => params.check_type.type === 'A' ? 'process_a' : 'process_b'
+}
+```
+
+✅ 需要**跳过某些任务**
+```typescript
+{
+  key: 'validate',
+  nextTask: (params) => params.validate.ok ? 'deploy' : 'fix'  // 跳过中间步骤
+}
+```
+
+✅ 需要**提前结束流程**
+```typescript
+{
+  key: 'check',
+  nextTask: (params) => params.check.valid ? 'continue' : null  // 失败直接结束
+}
+```
+
+**使用 subTaskList 的场景：**
+
+✅ 需要**逻辑分组**（把相关步骤组织在一起）
+```typescript
+{
+  key: 'setup_frontend',  // 前端相关的步骤放在一起
+  subTaskList: [
+    { key: 'install_react' },
+    { key: 'config_webpack' },
+    { key: 'setup_routing' }
+  ]
+}
+```
+
+✅ 需要**收集参数并分发**（父任务收集，子任务使用）
+```typescript
+{
+  key: 'setup_project',
+  actionHit: '询问项目配置',  // 父任务收集
+  expected: z.object({ projectName: z.string() }),
+  subTaskList: [
+    {
+      key: 'create_dirs',
+      actionHit: (params) => `为 ${params.setup_project.projectName} 创建目录`  // 子任务使用
+    }
+  ]
+}
+```
+
+✅ 需要**表达从属关系**（这些任务都属于某个大任务）
+```typescript
+{
+  key: 'deploy_production',  // 生产部署包含多个步骤
+  subTaskList: [
+    { key: 'run_tests' },
+    { key: 'build_assets' },
+    { key: 'upload_cdn' }
+  ]
+}
+```
+
+**组合使用（最强大）：**
+
+```typescript
+agent.setTaskList([
+  {
+    key: 'select_framework',
+    expected: z.object({ framework: z.enum(['react', 'vue']) }),
+    // 🎯 nextTask 实现分支
+    nextTask: (params) => `create_${params.select_framework.framework}_app`
+  },
+  
+  // React 分支
+  {
+    key: 'create_react_app',
+    actionHit: '询问 React 项目配置',
+    expected: z.object({ projectName: z.string() }),
+    // 🎯 subTaskList 实现分解
+    subTaskList: [
+      { key: 'react_structure', desc: '创建结构' },
+      { key: 'react_webpack', desc: '配置 Webpack' }
+    ],
+    nextTask: 'finalize'
+  },
+  
+  // Vue 分支
+  {
+    key: 'create_vue_app',
+    actionHit: '询问 Vue 项目配置',
+    expected: z.object({ projectName: z.string() }),
+    subTaskList: [
+      { key: 'vue_structure', desc: '创建结构' },
+      { key: 'vue_vite', desc: '配置 Vite' }
+    ],
+    nextTask: 'finalize'
+  },
+  
+  { key: 'finalize', desc: '最终设置' }
+]);
+```
+
+**决策指南：**
+
+问自己这些问题：
+- ❓ 这些任务是**一定都要执行**的吗？ → 是 = subTaskList
+- ❓ 需要根据**条件选择路径**吗？ → 是 = nextTask
+- ❓ 这些任务逻辑上**属于同一个大任务**吗？ → 是 = subTaskList
+- ❓ 需要**跳过或提前结束**吗？ → 是 = nextTask
+
+**核心区别：**
+- `subTaskList` = "这个任务**包含**哪些步骤"（分解）
+- `nextTask` = "这个任务完成后**去哪里**"（跳转）
 
 ### 使用 template 提供 Few-Shot 示例
 
