@@ -1,5 +1,11 @@
 # @tencent/coding-agent-sdk
 
+## 1.3.0
+
+### Minor Changes
+
+- 增加多分支任务功能,支持指定 nextTask 和 subTaskList 能力
+
 ## 1.2.0
 
 ### Minor Changes
