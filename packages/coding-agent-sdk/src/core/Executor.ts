@@ -105,7 +105,34 @@ export class TaskExecutor {
                 expectedParams._memory = memories;
             }
 
-            const prompt = this.promptBuilder.build(task, expectedParams);
+            // 执行 action 函数（如果有的话）- 必须在构建 prompt 之前执行
+            let actionResult: any = undefined;
+            const action = task.getAction();
+            await this.logger.sdkLog(`Task ${task.key}: checking action function, hasAction=${!!action}`);
+            if (action) {
+                await this.logger.sdkLog(`Task ${task.key}: executing action function...`);
+                try {
+                    actionResult = await task.executeAction(expectedParams);
+                    await this.logger.sdkLog(`Task ${task.key}: action executed successfully, actionResult=${JSON.stringify(actionResult)}`);
+                } catch (error) {
+                    await this.logger.sdkLog(`Task ${task.key}: action execution failed: ${error instanceof Error ? error.message : String(error)}`);
+                    throw error;
+                }
+                
+                // 如果任务不需要审批，直接标记为完成
+                if (!task.requiresApproval()) {
+                    await this.logger.sdkLog(`Task ${task.key}: no approval required, marking as completed`);
+                    this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.COMPLETED);
+                } else {
+                    await this.logger.sdkLog(`Task ${task.key}: approval required, keeping task in running state`);
+                }
+            } else {
+                await this.logger.sdkLog(`Task ${task.key}: no action function configured`);
+            }
+
+            // 构建 prompt（在 action 执行之后，这样可以在 prompt 中包含 actionResult）
+            const prompt = this.promptBuilder.build(task, expectedParams, actionResult);
+            
             const baseResult = {
                 currentTask: task.key,
                 desc: task.getDescription(expectedParams),
@@ -116,25 +143,18 @@ export class TaskExecutor {
                 actionHit: task.getActionHit(expectedParams)
             };
 
-            // 执行 action 函数（如果有的话）
-            let actionResult: any = undefined;
-            const action = task.getAction();
-            if (action) {
-                actionResult = await task.executeAction(expectedParams);
-                
-                // 如果任务不需要审批，直接标记为完成
-                if (!task.requiresApproval()) {
-                    this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.COMPLETED);
-                }
-            }
-
             // 构建最终结果
+            const finalData = {
+                ...baseResult,
+                ...(actionResult !== undefined && { actionResult })
+            };
+            await this.logger.sdkLog(`Task ${task.key}: building final result, hasActionResult=${actionResult !== undefined}`);
+            if (actionResult !== undefined) {
+                await this.logger.sdkLog(`Task ${task.key}: actionResult will be included in response`);
+            }
             return {
                 success: true,
-                data: {
-                    ...baseResult,
-                    ...(actionResult !== undefined && { actionResult })
-                }
+                data: finalData
             };
 
         } catch (error) {

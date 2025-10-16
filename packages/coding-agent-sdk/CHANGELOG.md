@@ -1,3 +1,14 @@
+## Unreleased
+
+### Changed
+- Executor：调整执行顺序为“先执行 action，再构建 prompt”，并将 `actionResult` 传递给 PromptBuilder。
+- PromptBuilder：
+  - `build(task, expectedParams, actionResult?)` 新增第三个参数。
+  - 当存在 `actionResult` 时，执行指引明确提示“action 已自动执行”，并引导基于产出继续处理。
+
+### Added
+- 增加关键日志（Executor/Task），便于排查 action 是否执行、返回值是否包含与是否写入响应。
+
 # @tencent/coding-agent-sdk
 
 ## 1.3.0

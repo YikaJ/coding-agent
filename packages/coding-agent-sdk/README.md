@@ -334,6 +334,44 @@ agent.setDesc('代码发布流程')
   ]);
 ```
 
+### 行为更新：先执行 action，再构建 prompt（包含 actionResult）
+
+从本版本起，执行流程调整为：
+
+1. 执行当前任务的 `action(expectedParams)`（若存在）
+2. 收集 `actionResult`（如有返回值）
+3. 基于任务配置与 `actionResult` 构建提示词 prompt
+4. 返回数据中同时包含 `prompt`、`actionHit` 与 `actionResult`
+
+这意味着如果你的 `action` 已经完成了诸如“生成/写入文件、下载模板、调用外部 API 并返回关键信息”的工作，Agent 会在后续步骤中被明确告知：
+
+- `action` 已自动执行
+- `actionResult` 中包含了执行产出（例如目标文件路径与内容摘要）
+- 应当“基于产出继续修改”，而不是“从零开始重写”
+
+建议你的 `action` 返回结构化结果，以便在后续提示中被利用。例如：
+
+```ts
+async action(params) {
+  // 例如：下载模板后返回关键文件
+  const filePath = 'src/Chat.tsx';
+  const fileContent = await fs.readFile(filePath, 'utf-8');
+  return {
+    success: true,
+    filePath,
+    fileContent,
+    message: `模板已写入 ${filePath}`
+  };
+}
+```
+
+Prompt 中的执行指引会在侦测到 `actionResult` 时自动切换为：
+
+- 说明“action 已执行完毕，actionHit 描述已完成的操作，actionResult 包含执行结果”
+- 引导先审阅 `actionResult` 再继续生成符合 `expected` 的结构化结果
+
+这样可以有效避免 Agent 忽略已生成的模板、在同一文件重复创建内容等问题。
+
 **审批响应：**
 
 用户需要通过以下方式响应审批请求：

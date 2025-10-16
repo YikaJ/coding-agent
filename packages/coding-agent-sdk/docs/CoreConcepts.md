@@ -125,12 +125,28 @@ MCP 定义流程 → 引导 Agent 执行 → 按步骤完成
 - **文件操作**：创建脚手架、生成配置文件
 - **API 调用**：调用第三方服务（邮件、通知、支付等）
 
-**执行时机**：
-- AI Agent 执行任务时，action 自动执行
-- 接收所有前置任务的验证结果作为参数
-- 返回值可以通过 expected 验证后传递给后续任务
+**执行时机（更新）**：
+- AI Agent 执行任务时，action 会被优先执行（若存在）
+- 执行完成后，SDK 会带着 `actionResult` 再构建该任务的 prompt
+- prompt 的执行指引会在检测到 `actionResult` 时，提示“action 已执行完毕，应基于其产出继续处理”，避免重复创建
+- 若返回值需要被严格校验，可结合 `expected` 进行验证
 
 **价值**：让 AI Agent 不仅能"思考"，还能"行动"。
+
+#### 返回结构化结果的建议
+
+为提升可用性，建议在 `action` 返回结构化结果，例如：目标文件路径、内容摘要、外部请求结果等。示例：
+
+```ts
+return {
+  success: true,
+  filePath: 'src/Chat.tsx',
+  fileContent,
+  meta: { lines: fileContent.split('\n').length }
+}
+```
+
+SDK 会将该结果以 `actionResult` 返回，并在提示中引导 Agent 基于此进行后续修改，而不是从零开始重建。
 
 ### nextTask vs subTaskList
 

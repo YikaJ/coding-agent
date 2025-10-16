@@ -52,10 +52,11 @@ export class PromptBuilder {
      * 构建任务执行提示词
      * @param task 任务对象
      * @param expectedParams 之前任务的校验结果，用于函数模板
+     * @param actionResult action 函数的执行结果（如果有）
      * @returns 完整的执行提示词
      */
-    build(task: Task, expectedParams: Record<string, any>): string {
-        const guidance = this.createGuidance(task);
+    build(task: Task, expectedParams: Record<string, any>, actionResult?: any): string {
+        const guidance = this.createGuidance(task, actionResult);
         
         // 选择模板
         let prompt = '';
@@ -78,10 +79,11 @@ export class PromptBuilder {
     /**
      * 创建执行指引
      * @param task 任务对象
+     * @param actionResult action 函数的执行结果（如果有）
      * @returns 格式化的执行指引文本
      */
-    private createGuidance(task: Task): string {
-        const guidanceSteps = this.buildGuidanceSteps(task);
+    private createGuidance(task: Task, actionResult?: any): string {
+        const guidanceSteps = this.buildGuidanceSteps(task, actionResult);
         
         return [
             '# EXECUTION GUIDANCE:',
@@ -103,15 +105,25 @@ export class PromptBuilder {
      * 步骤编号使用 stepNumber++ 自动递增，确保连续性和一致性。
      * 
      * @param task 任务对象，包含任务配置和特性信息
+     * @param actionResult action 函数的执行结果（如果有）
      * @returns 格式化的步骤列表，每个步骤都有序号
      */
-    private buildGuidanceSteps(task: Task): string[] {
+    private buildGuidanceSteps(task: Task, actionResult?: any): string[] {
         const steps: string[] = [];
         let stepNumber = 1;
 
-        // ===== 基础执行步骤 =====
-        // 所有任务都必须执行的基础步骤
-        steps.push(`${stepNumber++}. Execute the actionHit to collect data that matches the expected schema`);
+        // ===== Action 执行状态说明 =====
+        if (actionResult !== undefined) {
+            // action 已经执行完毕
+            steps.push(`${stepNumber++}. ⚠️ IMPORTANT: The action function has been automatically executed. The actionHit describes what was done, and actionResult contains the execution result.`);
+            steps.push(`${stepNumber++}. Review the actionResult to understand what files/resources were created or modified`);
+            steps.push(`${stepNumber++}. Based on the actionResult, collect or generate data that matches the expected schema`);
+        } else {
+            // 没有 action 或 action 没有返回值
+            // ===== 基础执行步骤 =====
+            // 所有任务都必须执行的基础步骤
+            steps.push(`${stepNumber++}. Execute the actionHit to collect data that matches the expected schema`);
+        }
 
         // ===== 模板相关步骤 =====
         // 当任务配置了模板时，添加模板相关的指导步骤
