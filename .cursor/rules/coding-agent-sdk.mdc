@@ -1,0 +1,5 @@
+---
+alwaysApply: true
+---
+
+我的所有内容的建立都是基于 CodingAgent SDK 的核心理念展开的，如果你缺少对该理念的认知，请查阅 packages/coding-agent-sdk/docs/CoreConcepts.md 文件。

@@ -98,16 +98,24 @@ export class Task {
     }
 
     getAction(): ((expectedParams: Record<string, any>) => Promise<any> | any) | null {
+        const hasAction = !!this.config.action;
+        // 使用 console.error 输出到 stderr，确保日志可见
+        console.error(`[Task.getAction] Task "${this.key}": hasAction=${hasAction}, actionType=${typeof this.config.action}`);
         return this.config.action || null;
     }
 
     executeAction(expectedParams: Record<string, any>): Promise<any> | any {
         const action = this.config.action;
+        console.error(`[Task.executeAction] Task "${this.key}": starting execution, hasAction=${!!action}`);
         if (!action) {
+            console.error(`[Task.executeAction] Task "${this.key}": no action configured, returning undefined`);
             return undefined;
         }
         
-        return action(expectedParams);
+        console.error(`[Task.executeAction] Task "${this.key}": calling action function...`);
+        const result = action(expectedParams);
+        console.error(`[Task.executeAction] Task "${this.key}": action function returned, isPromise=${result instanceof Promise}`);
+        return result;
     }
 
     getTemplate(expectedParams: Record<string, any>): string {

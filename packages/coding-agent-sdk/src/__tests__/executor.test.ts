@@ -98,6 +98,29 @@ describe('TaskExecutor', () => {
     warnSpy.mockRestore();
   });
 
+  test('executeTask runs action before building prompt and includes actionResult', async () => {
+    const repo = new TaskRepository();
+    repo.saveAll([
+      {
+        key: 'with_action',
+        desc: 'Task with action',
+        actionHit: 'This describes what the action did',
+        action: async () => ({ success: true, filePath: 'src/Chat.tsx' })
+      }
+    ]);
+
+    const executor = new TaskExecutor(new ValidationService(), repo);
+    const result = await executor.executeTask('with_action');
+
+    expect(result.success).toBe(true);
+    const data = result.data!;
+    // actionResult 应返回
+    expect(data.actionResult).toBeTruthy();
+    expect(data.actionResult.filePath).toBe('src/Chat.tsx');
+    // prompt 应包含“action 已执行”的指引关键字
+    expect(String(data.prompt)).toContain('The action function has been automatically executed');
+  });
+
   test('getTaskRepository accessor', () => {
     const repo = new TaskRepository();
     repo.saveAll([{ key: 'a', desc: 'A' }]);

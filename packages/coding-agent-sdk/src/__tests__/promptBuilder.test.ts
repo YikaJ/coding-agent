@@ -42,6 +42,16 @@ describe('PromptBuilder', () => {
     expect(prompt).toContain('APPROVAL REQUIRED');
     expect(prompt).toContain('immediate approval');
   });
+
+  test('guidance reflects executed action when actionResult is present', () => {
+    const builder = new PromptBuilder();
+    const task = new Task({ key: 't3', desc: 'Has action result', actionHit: 'Describe what was done' });
+    const prompt = builder.build(task, {}, { success: true, filePath: 'src/Chat.tsx' });
+
+    // 指引中应明确 action 已执行完毕
+    expect(prompt).toContain('The action function has been automatically executed');
+    expect(prompt).toContain('actionResult');
+  });
 });
 
 

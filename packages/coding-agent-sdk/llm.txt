@@ -1,0 +1,490 @@
+# CodingAgent SDK - TaskConfig 详细指南
+
+## TaskConfig 完整字段说明
+
+TaskConfig 是 CodingAgent SDK 的核心配置接口，用于定义每个任务的执行逻辑、验证规则和流程控制。
+
+### 1. key（必需）
+**类型**: `string`  
+**说明**: 任务的唯一标识符，在整个任务列表中必须全局唯一  
+**使用场景**: 用于任务间的跳转、参数传递、记忆管理
+
+```typescript
+{
+  key: 'analyze_user_data',  // 唯一标识
+  desc: '分析用户数据'
+}
+```
+
+### 2. desc（必需）
+**类型**: `string | ((expectedParams: Record<string, any>) => string)`  
+**说明**: 任务描述，支持静态文本或基于前置任务结果的动态描述  
+**使用场景**: 让 AI 理解当前任务的目的和上下文
+
+```typescript
+// 静态描述
+{
+  key: 'collect_info',
+  desc: '收集用户基本信息'
+}
+
+// 动态描述（基于前置任务结果）
+{
+  key: 'create_project',
+  desc: (params) => `为用户 ${params.collect_info.name} 创建项目`
+}
+```
+
+### 3. actionHit（推荐）
+**类型**: `string | ((expectedParams: Record<string, any>) => string)`  
+**说明**: 给 AI 的具体执行指令，告诉 AI 应该做什么  
+**使用场景**: 指导 AI 生成符合预期的输出，减少验证失败
+
+```typescript
+// 静态指令
+{
+  key: 'analyze_code',
+  actionHit: '分析代码质量，评估复杂度、可维护性和潜在风险'
+}
+
+// 动态指令（基于前置任务结果）
+{
+  key: 'generate_tests',
+  actionHit: (params) => `为以下 ${params.analyze_code.functions.length} 个函数生成测试用例：
+${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\n')}`
+}
+```
+
+### 4. expected（强烈推荐）
+**类型**: `z.ZodTypeAny`  
+**说明**: 使用 Zod Schema 定义任务输出的验证规则  
+**使用场景**: 确保 AI 输出符合预期格式，为后续任务提供结构化数据
+
+```typescript
+{
+  key: 'analyze_requirements',
+  actionHit: '分析项目需求',
+  expected: z.object({
+    projectName: z.string(),
+    features: z.array(z.string()).min(1),
+    complexity: z.enum(['low', 'medium', 'high']),
+    estimatedHours: z.number().positive()
+  })
+}
+```
+
+### 5. action（可选）
+**类型**: `(expectedParams: Record<string, any>) => Promise<any> | any`  
+**说明**: 自定义业务逻辑函数，在任务执行时自动调用  
+**使用场景**: 执行文件操作、API 调用、数据处理等外部系统交互
+
+```typescript
+{
+  key: 'create_files',
+  desc: '创建项目文件',
+  action: async (params) => {
+    const { projectName, files } = params.generate_structure;
+    
+    // 执行文件创建逻辑
+    for (const file of files) {
+      await fs.writeFile(file.path, file.content);
+    }
+    
+    return {
+      created: files.length,
+      paths: files.map(f => f.path)
+    };
+  },
+  expected: z.object({
+    created: z.number(),
+    paths: z.array(z.string())
+  })
+}
+```
+
+### 6. needApprove（可选）
+**类型**: `boolean`  
+**说明**: 是否需要在任务完成后等待用户审批  
+**使用场景**: 在关键决策点、危险操作前、成本较高的操作时使用
+
+```typescript
+{
+  key: 'deploy_production',
+  desc: '部署到生产环境',
+  actionHit: '准备部署到生产环境',
+  needApprove: true,  // 需要用户确认
+  expected: z.object({
+    deployed: z.boolean(),
+    url: z.string().url()
+  })
+}
+```
+
+### 7. template（可选）
+**类型**: `string | ((expectedParams: Record<string, any>) => string)`  
+**说明**: 给 AI 的 Few-Shot 示例，展示期望的输出格式  
+**使用场景**: 提高 AI 首次生成成功率，特别是复杂格式的输出
+
+```typescript
+{
+  key: 'generate_api_doc',
+  desc: '生成 API 文档',
+  template: `# API 文档示例
+
+## 用户管理 API
+
+### GET /api/users
+**描述**: 获取用户列表
+**参数**: 
+- page: 页码
+- limit: 每页数量
+**响应**: 
+\`\`\`json
+{
+  "users": [...],
+  "total": 100
+}
+\`\`\``,
+  expected: z.object({
+    title: z.string(),
+    apis: z.array(z.object({
+      method: z.string(),
+      path: z.string(),
+      description: z.string()
+    }))
+  })
+}
+```
+
+### 8. nextTask（可选）
+**类型**: `string | null | ((expectedParams: Record<string, any>) => string | null)`  
+**说明**: 指定下一个要执行的任务，实现条件分支和流程跳转  
+**使用场景**: 根据任务结果决定执行路径，跳过某些任务，或提前结束流程
+
+```typescript
+// 静态跳转
+{
+  key: 'validate_input',
+  nextTask: 'process_data'  // 直接跳转到指定任务
+}
+
+// 条件分支
+{
+  key: 'classify_type',
+  expected: z.object({ type: z.enum(['urgent', 'normal']) }),
+  nextTask: (params) => {
+    if (params.classify_type.type === 'urgent') {
+      return 'urgent_process';
+    }
+    return 'normal_process';
+  }
+}
+
+// 提前结束
+{
+  key: 'check_permissions',
+  nextTask: (params) => {
+    if (!params.check_permissions.hasAccess) {
+      return null;  // 结束整个流程
+    }
+    return 'continue_process';
+  }
+}
+```
+
+### 9. subTaskList（可选）
+**类型**: `TaskConfig[]`  
+**说明**: 子任务列表，实现任务的层级分解（最大5层嵌套）  
+**使用场景**: 将复杂任务分解为多个相关步骤，父任务收集参数，子任务执行具体操作
+
+```typescript
+{
+  key: 'setup_react_project',
+  desc: '设置 React 项目',
+  actionHit: '收集项目配置信息',
+  expected: z.object({
+    projectName: z.string(),
+    useTypeScript: z.boolean(),
+    port: z.number()
+  }),
+  subTaskList: [
+    {
+      key: 'create_structure',
+      desc: '创建项目结构',
+      actionHit: (params) => `为 ${params.setup_react_project.projectName} 创建目录结构`,
+      expected: z.object({ created: z.boolean() })
+    },
+    {
+      key: 'setup_config',
+      desc: '配置项目文件',
+      actionHit: (params) => `配置 ${params.setup_react_project.useTypeScript ? 'TypeScript' : 'JavaScript'} 项目`,
+      expected: z.object({ configured: z.boolean() })
+    }
+  ]
+}
+```
+
+### 10. saveMemory（可选）
+**类型**: `'file' | MemoryConfig`  
+**说明**: 将任务执行过程和结果持久化为记忆文件  
+**使用场景**: 保存重要分析结果、关键决策过程，供后续任务或跨会话使用
+
+```typescript
+{
+  key: 'analyze_architecture',
+  desc: '分析系统架构',
+  actionHit: '分析当前系统架构并提出优化建议',
+  expected: z.object({
+    currentArch: z.string(),
+    issues: z.array(z.string()),
+    recommendations: z.array(z.string())
+  }),
+  saveMemory: 'file'  // 保存到 .coding-agent/memories/ 目录
+}
+```
+
+### 11. useMemory（可选）
+**类型**: `string[] | ((expectedParams: Record<string, any>) => string[])`  
+**说明**: 召回指定任务的记忆，注入到当前任务的上下文中  
+**使用场景**: 为当前任务提供历史上下文，提高决策质量和连续性
+
+```typescript
+// 静态召回
+{
+  key: 'generate_report',
+  desc: '生成分析报告',
+  useMemory: ['analyze_architecture', 'analyze_performance'],  // 召回多个记忆
+  actionHit: (params) => {
+    const arch = params._memory.analyze_architecture;
+    const perf = params._memory.analyze_performance;
+    return `基于架构分析（${arch.recommendations.length} 个建议）和性能分析生成综合报告`;
+  }
+}
+
+// 动态召回
+{
+  key: 'optimize_system',
+  desc: '系统优化',
+  useMemory: (params) => {
+    // 根据当前任务结果决定召回哪些记忆
+    if (params.analyze_issues.severity === 'high') {
+      return ['analyze_architecture', 'analyze_performance'];
+    }
+    return ['analyze_architecture'];
+  }
+}
+```
+
+### 12. inputParams（可选）
+**类型**: `z.ZodTypeAny`  
+**说明**: 验证任务输入参数的格式（目前使用较少）  
+**使用场景**: 当任务需要特定格式的输入参数时使用
+
+### 13. tools（可选）
+**类型**: `string[]`  
+**说明**: 指定任务可使用的工具列表（预留字段）  
+**使用场景**: 限制任务只能使用特定的工具，提高安全性和可控性
+
+## 字段组合使用示例
+
+### 基础任务（必需字段）
+```typescript
+{
+  key: 'collect_user_info',
+  desc: '收集用户信息',
+  actionHit: '请提供用户的基本信息',
+  expected: z.object({
+    name: z.string(),
+    email: z.string().email(),
+    role: z.string()
+  })
+}
+```
+
+### 带审批的关键任务
+```typescript
+{
+  key: 'deploy_production',
+  desc: '部署到生产环境',
+  actionHit: '准备部署到生产环境',
+  expected: z.object({
+    deployed: z.boolean(),
+    url: z.string().url(),
+    deployedAt: z.string()
+  }),
+  needApprove: true  // 关键操作需要审批
+}
+```
+
+### 带自定义逻辑的任务
+```typescript
+{
+  key: 'create_files',
+  desc: '创建项目文件',
+  actionHit: '创建项目文件结构',
+  action: async (params) => {
+    const { projectName, files } = params.generate_structure;
+    
+    // 执行文件创建
+    for (const file of files) {
+      await fs.writeFile(file.path, file.content);
+    }
+    
+    return {
+      created: files.length,
+      paths: files.map(f => f.path)
+    };
+  },
+  expected: z.object({
+    created: z.number(),
+    paths: z.array(z.string())
+  })
+}
+```
+
+### 带 Few-Shot 示例的任务
+```typescript
+{
+  key: 'generate_api_doc',
+  desc: '生成 API 文档',
+  actionHit: '为提供的 API 接口生成文档',
+  template: `# API 文档示例
+
+## 用户管理 API
+
+### GET /api/users
+**描述**: 获取用户列表
+**参数**: 
+- page: 页码
+- limit: 每页数量
+**响应**: 
+\`\`\`json
+{
+  "users": [...],
+  "total": 100
+}
+\`\`\``,
+  expected: z.object({
+    title: z.string(),
+    apis: z.array(z.object({
+      method: z.string(),
+      path: z.string(),
+      description: z.string(),
+      params: z.array(z.string()),
+      response: z.string()
+    }))
+  })
+}
+```
+
+### 条件分支任务
+```typescript
+{
+  key: 'analyze_priority',
+  desc: '分析任务优先级',
+  actionHit: '分析任务的紧急程度和重要性',
+  expected: z.object({
+    priority: z.enum(['low', 'medium', 'high', 'urgent']),
+    reason: z.string()
+  }),
+  nextTask: (params) => {
+    const priority = params.analyze_priority.priority;
+    if (priority === 'urgent') {
+      return 'urgent_processing';
+    } else if (priority === 'high') {
+      return 'priority_processing';
+    }
+    return 'normal_processing';
+  }
+}
+```
+
+### 父任务 + 子任务组合
+```typescript
+{
+  key: 'setup_project',
+  desc: '设置项目',
+  actionHit: '收集项目配置信息',
+  expected: z.object({
+    projectName: z.string(),
+    projectType: z.enum(['web', 'api', 'mobile']),
+    useTypeScript: z.boolean()
+  }),
+  subTaskList: [
+    {
+      key: 'create_structure',
+      desc: '创建项目结构',
+      actionHit: (params) => `为 ${params.setup_project.projectName} 创建目录结构`,
+      expected: z.object({ created: z.boolean() })
+    },
+    {
+      key: 'setup_config',
+      desc: '配置项目文件',
+      actionHit: (params) => `配置 ${params.setup_project.useTypeScript ? 'TypeScript' : 'JavaScript'} 项目`,
+      expected: z.object({ configured: z.boolean() })
+    },
+    {
+      key: 'install_deps',
+      desc: '安装依赖',
+      actionHit: (params) => `安装 ${params.setup_project.projectType} 项目依赖`,
+      expected: z.object({ installed: z.boolean() })
+    }
+  ]
+}
+```
+
+### 带记忆管理的分析任务
+```typescript
+{
+  key: 'analyze_codebase',
+  desc: '分析代码库',
+  actionHit: '分析代码库的结构、复杂度和潜在问题',
+  expected: z.object({
+    structure: z.string(),
+    complexity: z.enum(['low', 'medium', 'high']),
+    issues: z.array(z.string()),
+    recommendations: z.array(z.string())
+  }),
+  saveMemory: 'file'  // 保存分析结果
+},
+{
+  key: 'generate_improvement_plan',
+  desc: '生成改进计划',
+  useMemory: ['analyze_codebase'],  // 召回之前的分析结果
+  actionHit: (params) => {
+    const analysis = params._memory.analyze_codebase;
+    return `基于代码库分析（复杂度：${analysis.complexity}，发现 ${analysis.issues.length} 个问题）生成改进计划`;
+  },
+  expected: z.object({
+    plan: z.string(),
+    phases: z.array(z.object({
+      name: z.string(),
+      description: z.string(),
+      estimatedTime: z.number()
+    }))
+  })
+}
+```
+
+## 最佳实践总结
+
+### 必需字段组合
+- **key + desc**: 最基础的任务定义
+- **key + desc + actionHit + expected**: 推荐的标准任务配置
+
+### 高级功能组合
+- **needApprove**: 用于关键决策点
+- **action**: 用于执行外部系统操作
+- **template**: 用于复杂格式输出
+- **nextTask**: 用于条件分支和流程控制
+- **subTaskList**: 用于任务分解和组织
+- **saveMemory/useMemory**: 用于跨任务的信息传递
+
+### 字段选择指南
+1. **简单信息收集**: `key + desc + actionHit + expected`
+2. **需要审批的操作**: 添加 `needApprove: true`
+3. **需要执行外部操作**: 添加 `action` 函数
+4. **复杂格式输出**: 添加 `template` 示例
+5. **条件分支流程**: 使用 `nextTask` 函数
+6. **任务分组**: 使用 `subTaskList`
+7. **跨任务信息传递**: 使用 `saveMemory` 和 `useMemory`
