@@ -11,9 +11,9 @@ export class PromptBuilder {
      * 参数描述文本 - 统一管理
      */
     static readonly PARAM_DESCRIPTIONS = {
-        ACTION: 'Current action: execute_task | get_memory | validate_submit_result | get_status',
-        TASK: 'Task key; for execute_task defaults to first task, for validate_submit_result defaults to current task',
-        RESULT: 'Only for validate_submit_result: structured output produced by the upper Agent per actionHit and expected, MUST be a JSON string'
+        ACTION: 'Current action: execute_task | get_memory | submit_and_next | get_status',
+        TASK: 'Task key; for execute_task defaults to first task, for submit_and_next defaults to current task',
+        RESULT: 'Only for submit_and_next: structured output produced by the upper Agent per actionHit and expected, MUST be a JSON string'
     };
     
     /**
@@ -134,13 +134,16 @@ export class PromptBuilder {
             
         }
 
-        // ===== 验证相关步骤 =====
-        // 当任务配置了验证模式时，添加验证相关的指导步骤
+        // ===== 提交和推进相关步骤 =====
+        // 所有任务都必须调用 submit_and_next 来推进流程
         if (task.isValidationRequired()) {
-            // 验证调用指导
-            steps.push(`${stepNumber++}. MUST call action=validate_submit_result with your structured result`);
-            // 验证格式要求
+            // 有验证要求的任务
+            steps.push(`${stepNumber++}. MUST call action=submit_and_next with your structured result`);
             steps.push(`${stepNumber++}. Your result must conform to the expected schema structure provided`);
+        } else {
+            // 无验证要求的任务（直通模式）
+            steps.push(`${stepNumber++}. MUST call action=submit_and_next with your result (validation will be bypassed)`);
+            steps.push(`${stepNumber++}. You can submit any result or empty object {} - it will be accepted and passed through`);
         }
 
         // ===== 审批相关步骤 =====

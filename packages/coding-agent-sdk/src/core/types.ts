@@ -11,7 +11,7 @@ export enum TaskStateEnum {
 export enum ACTION_TYPE {
     EXECUTE_TASK = 'execute_task',
     GET_MEMORY = 'get_memory',
-    VALIDATE_SUBMIT_RESULT = 'validate_submit_result',
+    SUBMIT_AND_NEXT = 'submit_and_next',
     GET_STATUS = 'get_status',
 }
 

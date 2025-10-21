@@ -26,12 +26,12 @@ describe('CodingAgent', () => {
     const runObj = JSON.parse(run);
     expect(runObj.success).toBe(true);
 
-    const bad = await agent.execute({ action: ACTION_TYPE.VALIDATE_SUBMIT_RESULT, task: 'u' });
+    const bad = await agent.execute({ action: ACTION_TYPE.SUBMIT_AND_NEXT, task: 'u' });
     const badObj = JSON.parse(bad);
     expect(badObj.success).toBe(false);
     expect(badObj.error).toContain('required');
 
-    const bad2 = await agent.execute({ action: ACTION_TYPE.VALIDATE_SUBMIT_RESULT, result: '{}' });
+    const bad2 = await agent.execute({ action: ACTION_TYPE.SUBMIT_AND_NEXT, result: '{}' });
     const badObj2 = JSON.parse(bad2);
     expect(badObj2.success).toBe(false);
     expect(badObj2.error).toContain('required');
@@ -83,5 +83,94 @@ describe('CodingAgent extra coverage', () => {
     expect(desc).toContain('- No tasks configured');
     // restore
     repo.findAll = original;
+  });
+
+  test('no expected task with dynamic nextTask: executeTask does not advance, submit_and_advance does', async () => {
+    const agent = new CodingAgent('dynamic_next');
+    agent.setTaskList([
+      {
+        key: 'classify',
+        desc: 'Classify task type',
+        actionHit: 'Classify the task',
+        nextTask: (params) => params.classify?.type === 'urgent' ? 'urgent_task' : 'normal_task'
+      },
+      {
+        key: 'urgent_task',
+        desc: 'Urgent task'
+      },
+      {
+        key: 'normal_task',
+        desc: 'Normal task'
+      }
+    ]);
+
+    // Execute task - should not advance automatically
+    const executeResult = await agent.execute({ action: ACTION_TYPE.EXECUTE_TASK, task: 'classify' });
+    const executeObj = JSON.parse(executeResult);
+    expect(executeObj.success).toBe(true);
+    expect(executeObj.data.nextTask).toBeUndefined(); // No nextTask in execute
+
+    // Submit and next - should return nextTask
+    const submitResult = await agent.execute({ 
+      action: ACTION_TYPE.SUBMIT_AND_NEXT, 
+      task: 'classify', 
+      result: JSON.stringify({ type: 'urgent' })
+    });
+    const submitObj = JSON.parse(submitResult);
+    expect(submitObj.success).toBe(true);
+    expect(submitObj.nextTask.key).toBe('urgent_task');
+  });
+
+  test('no expected task: submit_and_next accepts empty result and advances', async () => {
+    const agent = new CodingAgent('no_expected');
+    agent.setTaskList([
+      {
+        key: 'simple_task',
+        desc: 'Simple task without expected',
+        actionHit: 'Do something simple'
+      }
+    ]);
+
+    // Submit empty result - should be accepted
+    const result = await agent.execute({ 
+      action: ACTION_TYPE.SUBMIT_AND_NEXT, 
+      task: 'simple_task', 
+      result: '{}'
+    });
+    const obj = JSON.parse(result);
+    expect(obj.success).toBe(true);
+    expect(obj.validation.isValid).toBe(true);
+  });
+
+  test('action with no approval: executeTask keeps running, submit_and_next completes', async () => {
+    const agent = new CodingAgent('action_no_approval');
+    agent.setTaskList([
+      {
+        key: 'action_task',
+        desc: 'Task with action',
+        actionHit: 'Execute action',
+        action: () => ({ result: 'action executed' }),
+        expected: z.object({ result: z.string() })
+      }
+    ]);
+
+    // Execute task - should stay in running state
+    const executeResult = await agent.execute({ action: ACTION_TYPE.EXECUTE_TASK, task: 'action_task' });
+    const executeObj = JSON.parse(executeResult);
+    expect(executeObj.success).toBe(true);
+    
+    // Check status - task should be running
+    const statusResult = await agent.execute({ action: ACTION_TYPE.GET_STATUS });
+    const statusObj = JSON.parse(statusResult);
+    expect(statusObj.tasks.find((t: any) => t.taskKey === 'action_task').state.state).toBe('running');
+
+    // Submit and next - should complete the task
+    const submitResult = await agent.execute({ 
+      action: ACTION_TYPE.SUBMIT_AND_NEXT, 
+      task: 'action_task', 
+      result: JSON.stringify({ result: 'action executed' })
+    });
+    const submitObj = JSON.parse(submitResult);
+    expect(submitObj.success).toBe(true);
   });
 });

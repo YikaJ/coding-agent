@@ -80,7 +80,7 @@ export class CodingAgent {
             action: z.enum([
                 ACTION_TYPE.EXECUTE_TASK, 
                 ACTION_TYPE.GET_MEMORY, 
-                ACTION_TYPE.VALIDATE_SUBMIT_RESULT, 
+                ACTION_TYPE.SUBMIT_AND_NEXT, 
                 ACTION_TYPE.GET_STATUS
             ]).describe(PromptBuilder.PARAM_DESCRIPTIONS.ACTION),
             
@@ -115,11 +115,11 @@ export class CodingAgent {
                     result = await this.executor.executeTask(input.task, this.currentRunId);
                     break;
                     
-                case ACTION_TYPE.VALIDATE_SUBMIT_RESULT:
+                case ACTION_TYPE.SUBMIT_AND_NEXT:
                     if (!input.task || !input.result) {
-                        throw new Error('Task and result are required for validation');
+                        throw new Error('Task and result are required for submit and next');
                     }
-                    await this.logger.sdkLog(`Validating task: ${input.task} with runId: ${this.currentRunId}`);
+                    await this.logger.sdkLog(`Submitting and getting next for task: ${input.task} with runId: ${this.currentRunId}`);
                     result = await this.executor.validateResult(input.task, input.result, this.currentRunId);
                     break;
                     

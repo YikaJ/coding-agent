@@ -11,7 +11,22 @@ import { Logger } from './Logger.js';
 export class ValidationService {
     validate(task: Task, result: unknown): ValidationResult {
         if (!task.isValidationRequired()) {
-            return { isValid: true, data: result };
+            // 无 expected 的任务：空值容忍与透传
+            let dataToReturn = result;
+            if (typeof result === 'string') {
+                // 尝试解析 JSON，失败或为空时返回空对象
+                if (result.trim() === '') {
+                    dataToReturn = {};
+                } else {
+                    try {
+                        dataToReturn = JSON.parse(result);
+                    } catch {
+                        // JSON 解析失败时，返回空对象
+                        dataToReturn = {};
+                    }
+                }
+            }
+            return { isValid: true, data: dataToReturn };
         }
 
         const schema = task.getValidationSchema()!;
@@ -119,13 +134,8 @@ export class TaskExecutor {
                     throw error;
                 }
                 
-                // 如果任务不需要审批，直接标记为完成
-                if (!task.requiresApproval()) {
-                    await this.logger.sdkLog(`Task ${task.key}: no approval required, marking as completed`);
-                    this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.COMPLETED);
-                } else {
-                    await this.logger.sdkLog(`Task ${task.key}: approval required, keeping task in running state`);
-                }
+                // 无论是否需要审批，都保持 RUNNING 状态，等待 submit_and_advance 来推进
+                await this.logger.sdkLog(`Task ${task.key}: action executed, keeping task in running state until submit_and_advance`);
             } else {
                 await this.logger.sdkLog(`Task ${task.key}: no action function configured`);
             }
@@ -194,7 +204,7 @@ export class TaskExecutor {
             const nextTask = this.taskRepository.getNextTask(taskKey, this.taskRepository.getAllTaskResultsAsRecord());
             
             return {
-                ok: true,
+                success: true,
                 currentTask: taskKey,
                 validation: validationResult,
                 nextTask: nextTask ? { 
@@ -205,7 +215,7 @@ export class TaskExecutor {
             };
         } else {
             return {
-                ok: false,
+                success: false,
                 currentTask: taskKey,
                 validation: validationResult,
                 errors: validationResult.errors

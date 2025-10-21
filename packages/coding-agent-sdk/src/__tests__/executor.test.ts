@@ -48,7 +48,7 @@ describe('TaskExecutor', () => {
     const executor = new TaskExecutor(new ValidationService(), repo);
     const validation = await executor.validateResult('step1', JSON.stringify({ ok: true }));
 
-    expect(validation.ok).toBe(true);
+    expect(validation.success).toBe(true);
     expect(validation.currentTask).toBe('step1');
     expect(validation.nextTask).toEqual({ key: 'step2', desc: 'Second uses true' });
 
@@ -70,7 +70,7 @@ describe('TaskExecutor', () => {
     const executor = new TaskExecutor(new ValidationService(), repo);
     const validation = await executor.validateResult('s', JSON.stringify({ n: 'not-number' }));
 
-    expect(validation.ok).toBe(false);
+    expect(validation.success).toBe(false);
     expect(validation.errors).toBeTruthy();
   });
  
@@ -214,7 +214,7 @@ describe('TaskExecutor with Memory', () => {
       'test_789'
     );
 
-    expect(validation.ok).toBe(true);
+    expect(validation.success).toBe(true);
     
     // 验证任务已完成
     const task = repo.findByKey('memory_task');
@@ -243,7 +243,7 @@ describe('TaskExecutor with Memory', () => {
       'test_000'
     );
 
-    expect(validation.ok).toBe(true);
+    expect(validation.success).toBe(true);
     // 不应该尝试写入 memory
   });
 });

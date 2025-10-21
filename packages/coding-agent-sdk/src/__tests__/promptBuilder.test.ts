@@ -30,7 +30,7 @@ describe('PromptBuilder', () => {
     const prompt = builder.build(task, {});
 
     expect(prompt).toContain('TASK EXECUTION (APPROVAL REQUIRED)');
-    expect(prompt).toContain('MUST call action=validate_submit_result');
+    expect(prompt).toContain('MUST call action=submit_and_next');
     expect(prompt).toContain('requires user approval');
   });
  
