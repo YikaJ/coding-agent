@@ -1,5 +1,12 @@
 # @tencent/coding-mcp-servers
 
+## 1.1.6
+
+### Patch Changes
+
+- Updated dependencies
+  - @tencent/coding-agent-sdk@1.4.0
+
 ## 1.1.5
 
 ### Patch Changes
