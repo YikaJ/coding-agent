@@ -13,7 +13,7 @@ export class PromptBuilder {
     static readonly PARAM_DESCRIPTIONS = {
         ACTION: 'Current action: execute_task | get_memory | submit_and_next | get_status',
         TASK: 'Task key; for execute_task defaults to first task, for submit_and_next defaults to current task',
-        RESULT: 'Only for submit_and_next: structured output produced by the upper Agent per actionHit and expected, MUST be a JSON string'
+        RESULT: 'Only for submit_and_next: structured output produced by the upper Agent per instruction and expected, MUST be a JSON string'
     };
     
     /**
@@ -115,14 +115,14 @@ export class PromptBuilder {
         // ===== Action 执行状态说明 =====
         if (actionResult !== undefined) {
             // action 已经执行完毕
-            steps.push(`${stepNumber++}. ⚠️ IMPORTANT: The action function has been automatically executed. The actionHit describes what was done, and actionResult contains the execution result.`);
+            steps.push(`${stepNumber++}. ⚠️ IMPORTANT: The action function has been automatically executed. The instruction describes what was done, and actionResult contains the execution result.`);
             steps.push(`${stepNumber++}. Review the actionResult to understand what files/resources were created or modified`);
             steps.push(`${stepNumber++}. Based on the actionResult, collect or generate data that matches the expected schema`);
         } else {
             // 没有 action 或 action 没有返回值
             // ===== 基础执行步骤 =====
             // 所有任务都必须执行的基础步骤
-            steps.push(`${stepNumber++}. Execute the actionHit to collect data that matches the expected schema`);
+            steps.push(`${stepNumber++}. Execute the instruction to collect data that matches the expected schema`);
         }
 
         // ===== 模板相关步骤 =====
@@ -224,7 +224,7 @@ export class PromptBuilder {
         hasApproval: boolean;
     }, expectedParams: Record<string, any>): string {
         const dataStructure = this.buildDataStructure(task, options.hasTemplate, expectedParams);
-        const actionInstructions = 'Please refer to the \'actionHit\' field in the response data for detailed instructions.';
+        const actionInstructions = 'Please refer to the \'instruction\' field in the response data for detailed instructions.';
         const templateRef = options.hasTemplate 
             ? '\n## Template Reference:\nPlease refer to the \'template\' field in the response data for the complete template content.\n'
             : '';
@@ -261,7 +261,7 @@ ${actionInstructions}${templateRef}${approvalWarning}${guidance}
         return `## Response Data Structure:
 - **currentTask**: Current task identifier (${task.key})
 - **desc**: Task description (${taskDesc})
-- **actionHit**: Detailed action instructions to execute${templateField}- **needApprove**: Whether this task requires user approval (${task.requiresApproval()})
+- **instruction**: Detailed action instructions to execute${templateField}- **needApprove**: Whether this task requires user approval (${task.requiresApproval()})
 - **expected**: Validation schema for the expected result (if applicable)
 - **prompt**: This guidance text`;
     }
@@ -294,7 +294,7 @@ ${JSON.stringify(memory.result, null, 2)}
 
 **Action Instructions:**
 \`\`\`
-${memory.actionHit}
+${memory.instruction || memory.actionHit}
 \`\`\`
 `;
         }).join('\n\n');

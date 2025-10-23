@@ -20,7 +20,9 @@ export interface TaskConfig {
     key: string;
     desc: string | ((expectedParams: Record<string, any>) => string);
     inputParams?: z.ZodTypeAny;
-    actionHit?: string | ((expectedParams: Record<string, any>) => string);
+    instruction?: string | ((expectedParams: Record<string, any>) => string);
+    // @deprecated 请使用 instruction
+    actionHit?: string | ((expectedParams: Record<string, any>) => string);  // 向后兼容，已废弃，请使用 instruction
     action?: (expectedParams: Record<string, any>) => Promise<any> | any;
     needApprove?: boolean;
     template?: string | ((expectedParams: Record<string, any>) => string);
@@ -70,7 +72,8 @@ export interface MemoryContent {
     executedAt: string;
     status: string;
     context: Record<string, any>;
-    actionHit: string;
+    instruction: string;
+    actionHit?: string;  // 向后兼容，已废弃，请使用 instruction
     template?: string;
     result: any;
     validationSchema?: any;

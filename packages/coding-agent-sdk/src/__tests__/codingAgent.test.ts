@@ -19,7 +19,7 @@ describe('CodingAgent', () => {
   test('execute handles actions and error cases', async () => {
     const agent = new CodingAgent('runner');
     agent.setTaskList([
-      { key: 'u', desc: 'User', actionHit: 'Collect', expected: z.object({ name: z.string() }) }
+      { key: 'u', desc: 'User', instruction: 'Collect', expected: z.object({ name: z.string() }) }
     ]);
 
     const run = await agent.execute({ action: ACTION_TYPE.EXECUTE_TASK, task: 'u' });
@@ -91,7 +91,7 @@ describe('CodingAgent extra coverage', () => {
       {
         key: 'classify',
         desc: 'Classify task type',
-        actionHit: 'Classify the task',
+        instruction: 'Classify the task',
         nextTask: (params) => params.classify?.type === 'urgent' ? 'urgent_task' : 'normal_task'
       },
       {
@@ -148,7 +148,7 @@ describe('CodingAgent extra coverage', () => {
       {
         key: 'action_task',
         desc: 'Task with action',
-        actionHit: 'Execute action',
+        instruction: 'Execute action',
         action: () => ({ result: 'action executed' }),
         expected: z.object({ result: z.string() })
       }
@@ -172,5 +172,52 @@ describe('CodingAgent extra coverage', () => {
     });
     const submitObj = JSON.parse(submitResult);
     expect(submitObj.success).toBe(true);
+  });
+
+  test('backward compatibility: actionHit field still works', () => {
+    const agent = new CodingAgent('compatibility_test');
+    agent.setTaskList([
+      {
+        key: 'compat_test',
+        desc: '测试向后兼容性',
+        actionHit: '这是使用 actionHit 字段的测试',
+        expected: z.object({
+          message: z.string()
+        })
+      }
+    ]);
+
+    const task = agent.getTask('compat_test');
+    expect(task).toBeTruthy();
+    
+    // 测试 getInstruction 方法能正确处理 actionHit
+    const instruction = task!.getInstruction({});
+    expect(instruction).toBe('这是使用 actionHit 字段的测试');
+    
+    // 测试 getActionHit 方法仍然工作
+    const actionHit = task!.getActionHit({});
+    expect(actionHit).toBe('这是使用 actionHit 字段的测试');
+  });
+
+  test('priority handling: instruction takes precedence over actionHit', () => {
+    const agent = new CodingAgent('priority_test');
+    agent.setTaskList([
+      {
+        key: 'priority_test',
+        desc: '测试优先级处理',
+        instruction: '这是 instruction 的内容',
+        actionHit: '这是 actionHit 的内容',
+        expected: z.object({
+          message: z.string()
+        })
+      }
+    ]);
+
+    const task = agent.getTask('priority_test');
+    expect(task).toBeTruthy();
+    
+    // 应该优先使用 instruction
+    const instruction = task!.getInstruction({});
+    expect(instruction).toBe('这是 instruction 的内容');
   });
 });

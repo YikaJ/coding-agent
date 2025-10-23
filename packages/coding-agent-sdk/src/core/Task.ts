@@ -89,12 +89,33 @@ export class Task {
         return this.config.expected || null;
     }
 
-    getActionHit(expectedParams: Record<string, any>): string {
-        const actionHit = this.config.actionHit;
-        if (typeof actionHit === 'function') {
-            return actionHit(expectedParams);
+    getInstruction(expectedParams: Record<string, any>): string {
+        // 优先使用新的 instruction 字段
+        if (this.config.instruction !== undefined) {
+            const instruction = this.config.instruction;
+            if (typeof instruction === 'function') {
+                return instruction(expectedParams);
+            }
+            return instruction || '';
         }
-        return actionHit || '';
+        
+        // 向后兼容：如果没有 instruction，使用 actionHit
+        if (this.config.actionHit !== undefined) {
+            const actionHit = this.config.actionHit;
+            if (typeof actionHit === 'function') {
+                return actionHit(expectedParams);
+            }
+            return actionHit || '';
+        }
+        
+        return '';
+    }
+
+    /**
+     * @deprecated 请使用 getInstruction 方法
+     */
+    getActionHit(expectedParams: Record<string, any>): string {
+        return this.getInstruction(expectedParams);
     }
 
     getAction(): ((expectedParams: Record<string, any>) => Promise<any> | any) | null {

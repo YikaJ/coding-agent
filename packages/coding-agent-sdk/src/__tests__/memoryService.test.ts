@@ -28,7 +28,7 @@ describe('MemoryService', () => {
         executedAt: '2025-10-10T10:00:00.000Z',
         status: 'completed',
         context: { prevTask: { data: 'test' } },
-        actionHit: 'Do something',
+        instruction: 'Do something',
         template: 'Test template',
         result: { success: true, value: 42 },
         validationSchema: { type: 'object' },
@@ -59,7 +59,7 @@ describe('MemoryService', () => {
         executedAt: '2025-10-10T10:00:00.000Z',
         status: 'completed',
         context: {},
-        actionHit: 'Do something',
+        instruction: 'Do something',
         result: { data: 'test' }
       };
 
@@ -79,7 +79,7 @@ describe('MemoryService', () => {
         executedAt: '2025-10-10T10:00:00.000Z',
         status: 'completed',
         context: { prev: { id: 1 } },
-        actionHit: 'Execute task 1',
+        instruction: 'Execute task 1',
         result: { output: 'result1' }
       };
 
@@ -101,7 +101,7 @@ describe('MemoryService', () => {
         executedAt: '2025-10-10T10:00:00.000Z',
         status: 'completed',
         context: {},
-        actionHit: 'Do 1',
+        instruction: 'Do 1',
         result: { value: 1 }
       };
 
@@ -111,7 +111,7 @@ describe('MemoryService', () => {
         executedAt: '2025-10-10T10:05:00.000Z',
         status: 'completed',
         context: {},
-        actionHit: 'Do 2',
+        instruction: 'Do 2',
         result: { value: 2 }
       };
 
@@ -138,7 +138,7 @@ describe('MemoryService', () => {
         executedAt: '2025-10-10T10:00:00.000Z',
         status: 'completed',
         context: {},
-        actionHit: 'Do 1',
+        instruction: 'Do 1',
         result: { value: 1 }
       };
 
@@ -160,7 +160,7 @@ describe('MemoryService', () => {
         executedAt: '2025-10-10T10:00:00.000Z',
         status: 'completed',
         context: {},
-        actionHit: 'Do 1',
+        instruction: 'Do 1',
         result: { runId: 'aaa' }
       };
 
@@ -170,7 +170,7 @@ describe('MemoryService', () => {
         executedAt: '2025-10-10T11:00:00.000Z',
         status: 'completed',
         context: {},
-        actionHit: 'Do 1',
+        instruction: 'Do 1',
         result: { runId: 'bbb' }
       };
 

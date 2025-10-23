@@ -35,7 +35,7 @@ TaskConfig 是 CodingAgent SDK 的核心配置接口，用于定义每个任务�
 }
 ```
 
-### 3. actionHit（推荐）
+### 3. instruction（推荐）
 **类型**: `string | ((expectedParams: Record<string, any>) => string)`  
 **说明**: 给 AI 的具体执行指令，告诉 AI 应该做什么  
 **使用场景**: 指导 AI 生成符合预期的输出，减少验证失败
@@ -44,13 +44,13 @@ TaskConfig 是 CodingAgent SDK 的核心配置接口，用于定义每个任务�
 // 静态指令
 {
   key: 'analyze_code',
-  actionHit: '分析代码质量，评估复杂度、可维护性和潜在风险'
+  instruction: '分析代码质量，评估复杂度、可维护性和潜在风险'
 }
 
 // 动态指令（基于前置任务结果）
 {
   key: 'generate_tests',
-  actionHit: (params) => `为以下 ${params.analyze_code.functions.length} 个函数生成测试用例：
+  instruction: (params) => `为以下 ${params.analyze_code.functions.length} 个函数生成测试用例：
 ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\n')}`
 }
 ```
@@ -63,7 +63,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 ```typescript
 {
   key: 'analyze_requirements',
-  actionHit: '分析项目需求',
+  instruction: '分析项目需求',
   expected: z.object({
     projectName: z.string(),
     features: z.array(z.string()).min(1),
@@ -111,7 +111,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'deploy_production',
   desc: '部署到生产环境',
-  actionHit: '准备部署到生产环境',
+  instruction: '准备部署到生产环境',
   needApprove: true,  // 需要用户确认
   expected: z.object({
     deployed: z.boolean(),
@@ -201,7 +201,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'setup_react_project',
   desc: '设置 React 项目',
-  actionHit: '收集项目配置信息',
+  instruction: '收集项目配置信息',
   expected: z.object({
     projectName: z.string(),
     useTypeScript: z.boolean(),
@@ -211,13 +211,13 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
     {
       key: 'create_structure',
       desc: '创建项目结构',
-      actionHit: (params) => `为 ${params.setup_react_project.projectName} 创建目录结构`,
+      instruction: (params) => `为 ${params.setup_react_project.projectName} 创建目录结构`,
       expected: z.object({ created: z.boolean() })
     },
     {
       key: 'setup_config',
       desc: '配置项目文件',
-      actionHit: (params) => `配置 ${params.setup_react_project.useTypeScript ? 'TypeScript' : 'JavaScript'} 项目`,
+      instruction: (params) => `配置 ${params.setup_react_project.useTypeScript ? 'TypeScript' : 'JavaScript'} 项目`,
       expected: z.object({ configured: z.boolean() })
     }
   ]
@@ -233,7 +233,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'analyze_architecture',
   desc: '分析系统架构',
-  actionHit: '分析当前系统架构并提出优化建议',
+  instruction: '分析当前系统架构并提出优化建议',
   expected: z.object({
     currentArch: z.string(),
     issues: z.array(z.string()),
@@ -254,7 +254,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
   key: 'generate_report',
   desc: '生成分析报告',
   useMemory: ['analyze_architecture', 'analyze_performance'],  // 召回多个记忆
-  actionHit: (params) => {
+  instruction: (params) => {
     const arch = params._memory.analyze_architecture;
     const perf = params._memory.analyze_performance;
     return `基于架构分析（${arch.recommendations.length} 个建议）和性能分析生成综合报告`;
@@ -292,7 +292,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'collect_user_info',
   desc: '收集用户信息',
-  actionHit: '请提供用户的基本信息',
+  instruction: '请提供用户的基本信息',
   expected: z.object({
     name: z.string(),
     email: z.string().email(),
@@ -306,7 +306,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'deploy_production',
   desc: '部署到生产环境',
-  actionHit: '准备部署到生产环境',
+  instruction: '准备部署到生产环境',
   expected: z.object({
     deployed: z.boolean(),
     url: z.string().url(),
@@ -321,7 +321,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'create_files',
   desc: '创建项目文件',
-  actionHit: '创建项目文件结构',
+  instruction: '创建项目文件结构',
   action: async (params) => {
     const { projectName, files } = params.generate_structure;
     
@@ -347,7 +347,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'generate_api_doc',
   desc: '生成 API 文档',
-  actionHit: '为提供的 API 接口生成文档',
+  instruction: '为提供的 API 接口生成文档',
   template: `# API 文档示例
 
 ## 用户管理 API
@@ -382,7 +382,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'analyze_priority',
   desc: '分析任务优先级',
-  actionHit: '分析任务的紧急程度和重要性',
+  instruction: '分析任务的紧急程度和重要性',
   expected: z.object({
     priority: z.enum(['low', 'medium', 'high', 'urgent']),
     reason: z.string()
@@ -404,7 +404,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'setup_project',
   desc: '设置项目',
-  actionHit: '收集项目配置信息',
+  instruction: '收集项目配置信息',
   expected: z.object({
     projectName: z.string(),
     projectType: z.enum(['web', 'api', 'mobile']),
@@ -414,19 +414,19 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
     {
       key: 'create_structure',
       desc: '创建项目结构',
-      actionHit: (params) => `为 ${params.setup_project.projectName} 创建目录结构`,
+      instruction: (params) => `为 ${params.setup_project.projectName} 创建目录结构`,
       expected: z.object({ created: z.boolean() })
     },
     {
       key: 'setup_config',
       desc: '配置项目文件',
-      actionHit: (params) => `配置 ${params.setup_project.useTypeScript ? 'TypeScript' : 'JavaScript'} 项目`,
+      instruction: (params) => `配置 ${params.setup_project.useTypeScript ? 'TypeScript' : 'JavaScript'} 项目`,
       expected: z.object({ configured: z.boolean() })
     },
     {
       key: 'install_deps',
       desc: '安装依赖',
-      actionHit: (params) => `安装 ${params.setup_project.projectType} 项目依赖`,
+      instruction: (params) => `安装 ${params.setup_project.projectType} 项目依赖`,
       expected: z.object({ installed: z.boolean() })
     }
   ]
@@ -438,7 +438,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 {
   key: 'analyze_codebase',
   desc: '分析代码库',
-  actionHit: '分析代码库的结构、复杂度和潜在问题',
+  instruction: '分析代码库的结构、复杂度和潜在问题',
   expected: z.object({
     structure: z.string(),
     complexity: z.enum(['low', 'medium', 'high']),
@@ -451,7 +451,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
   key: 'generate_improvement_plan',
   desc: '生成改进计划',
   useMemory: ['analyze_codebase'],  // 召回之前的分析结果
-  actionHit: (params) => {
+  instruction: (params) => {
     const analysis = params._memory.analyze_codebase;
     return `基于代码库分析（复杂度：${analysis.complexity}，发现 ${analysis.issues.length} 个问题）生成改进计划`;
   },
@@ -470,7 +470,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 
 ### 必需字段组合
 - **key + desc**: 最基础的任务定义
-- **key + desc + actionHit + expected**: 推荐的标准任务配置
+- **key + desc + instruction + expected**: 推荐的标准任务配置
 
 ### 高级功能组合
 - **needApprove**: 用于关键决策点
@@ -481,7 +481,7 @@ ${params.analyze_code.functions.map(f => `- ${f.name}: ${f.complexity}`).join('\
 - **saveMemory/useMemory**: 用于跨任务的信息传递
 
 ### 字段选择指南
-1. **简单信息收集**: `key + desc + actionHit + expected`
+1. **简单信息收集**: `key + desc + instruction + expected`
 2. **需要审批的操作**: 添加 `needApprove: true`
 3. **需要执行外部操作**: 添加 `action` 函数
 4. **复杂格式输出**: 添加 `template` 示例

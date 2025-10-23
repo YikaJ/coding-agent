@@ -106,7 +106,7 @@ ${JSON.stringify(content.context, null, 2)}
         // Action 指令
         sections.push(`## Action Instructions
 \`\`\`
-${content.actionHit}
+${content.instruction || content.actionHit}
 \`\`\`\n`);
 
         // Template (如果有)
@@ -167,7 +167,8 @@ ${content.prompt}
         const status = this.extractFieldValue(markdown, 'Status') || 'unknown';
 
         // 提取 Action Instructions
-        const actionHit = this.extractCodeBlock(markdown, '## Action Instructions') || '';
+        const instruction = this.extractCodeBlock(markdown, '## Action Instructions') || '';
+        const actionHit = instruction; // 向后兼容
 
         // 提取 Template (如果有)
         const template = this.extractCodeBlock(markdown, '## Template') || undefined;
@@ -181,6 +182,7 @@ ${content.prompt}
             executedAt,
             status,
             context,
+            instruction,
             actionHit,
             template,
             result,

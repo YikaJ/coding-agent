@@ -195,6 +195,15 @@ export class CodingAgent {
     }
 
     /**
+     * 获取任务
+     * @param taskKey 任务键
+     * @returns 任务对象或 null
+     */
+    getTask(taskKey: string) {
+        return this.taskRepository.findByKey(taskKey);
+    }
+
+    /**
      * 获取 Logger 实例，供 MCP 开发者记录工具日志
      * @returns Logger 实例
      */

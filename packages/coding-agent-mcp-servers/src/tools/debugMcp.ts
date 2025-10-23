@@ -28,7 +28,7 @@ export default (server: McpServer) => {
             {
                 key: 'step_npm_link',
                 desc: '在 MCP 项目根目录执行 npm link，将本地包全局链接。',
-                actionHit: `
+                instruction: `
                 1. 读取 package.json 的 name 字段，获取 package_name 和 bin 字段；
                 1. 在用户本地 shell 中于 MCP 项目根目录运行 npm link，输出执行日志；
                 2. 若失败，尝试读取 npm link 的输出日志，判断错误原因；
@@ -44,7 +44,7 @@ export default (server: McpServer) => {
             {
                 key: 'step_run_dev',
                 desc: '在本地以开发模式运行（npm run dev），确保 TS 编译输出实时更新，供 npm link 使用最新内容。',
-                actionHit: `
+                instruction: `
                 1. 在 MCP 项目根目录启动开发模式（执行 npm run dev）。
                 2. 以非交互提示说明：该命令通常常驻，请在单独终端窗口中运行保持监听；如需退出再重启。
                 3. 校验脚本是否存在（读取 package.json scripts），若缺失则提示如何添加例如 "dev": "tsup --watch"。
@@ -60,7 +60,7 @@ export default (server: McpServer) => {
             {
                 key: 'step_run_bin',
                 desc: '执行 package.json 的 bin 命令，确认 MCP Server 能启动（例如带 --help 或短时间启动后退出）。',
-                actionHit: `
+                instruction: `
                 1. 新建一个 shell 执行 npx <package_name>；
                 2. 验证是否启动成功；
                 `,
@@ -72,7 +72,7 @@ export default (server: McpServer) => {
             {
                 key: 'step_emit_mcp_config',
                 desc: '输出可粘贴到业务项目的 MCP 配置 JSON，包含 name、command、args、cwd、env 示例。',
-                actionHit: `
+                instruction: `
                     1. 基于前两步产出，获取到的 package_name 和 bin；
                     2. 集合 template 字段生成一份完整的 JSON 配置并返回。
                     3. 提示给用户将该 JSON 配置粘贴到业务项目的 .cursor/mcp.json 文件中。

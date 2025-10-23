@@ -150,7 +150,7 @@ export class TaskExecutor {
                 needApprove: task.requiresApproval(),
                 expected: task.getValidationSchema() ? this.schemaToJson(task.getValidationSchema()!) : undefined,
                 prompt,
-                actionHit: task.getActionHit(expectedParams)
+                instruction: task.getInstruction(expectedParams)
             };
 
             // 构建最终结果
@@ -283,7 +283,7 @@ export class TaskExecutor {
                 executedAt: new Date().toISOString(),
                 status: 'completed',
                 context: expectedParams,
-                actionHit: task.getActionHit(expectedParams),
+                instruction: task.getInstruction(expectedParams),
                 template: task.hasTemplate() ? task.getTemplate(expectedParams) : undefined,
                 result: data,
                 validationSchema: task.getValidationSchema() ? this.schemaToJson(task.getValidationSchema()!) : undefined,

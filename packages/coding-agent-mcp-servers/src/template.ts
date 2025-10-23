@@ -30,7 +30,7 @@ export default (server: McpServer) => {
             {
                 key: 'task_1',
                 desc: '请补充任务描述',
-                actionHit: '请补充行动提示',
+                instruction: '请补充行动提示',
                 needApprove: true,
                 expected: z.object({
                     result: z.string().describe('请补充期望产出')
@@ -39,7 +39,7 @@ export default (server: McpServer) => {
             {
                 key: 'task_2',
                 desc: '',
-                actionHit: '请补充行动提示',
+                instruction: '请补充行动提示',
                 template: '请补充模板',
                 expected: z.object({
                     result: z.string().describe('请补充期望产出')

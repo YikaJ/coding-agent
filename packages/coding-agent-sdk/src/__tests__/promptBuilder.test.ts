@@ -17,7 +17,7 @@ describe('PromptBuilder', () => {
 
   test('build prompt with template', () => {
     const builder = new PromptBuilder();
-    const task = new Task({ key: 't1', desc: 'Has template', template: 'Hello ${x}', actionHit: 'Use template' });
+    const task = new Task({ key: 't1', desc: 'Has template', template: 'Hello ${x}', instruction: 'Use template' });
     const prompt = builder.build(task, {});
 
     expect(prompt).toContain('TASK EXECUTION WITH TEMPLATE');

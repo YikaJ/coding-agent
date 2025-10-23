@@ -32,7 +32,7 @@ export default (server: McpServer) => {
             {
                 key: 'detect_project_type',
                 desc: '检测当前项目类型，判断是否需要创建 MCP 服务',
-                actionHit: '请检查当前目录结构与 package.json：1) 是否存在 src/index.ts、tools/ 目录；2) package.json 中是否包含 @tencent/coding-agent-sdk、@modelcontextprotocol/sdk、zod（主版本为 3）。输出检测结果与推荐下一步。',
+                instruction: '请检查当前目录结构与 package.json：1) 是否存在 src/index.ts、tools/ 目录；2) package.json 中是否包含 @tencent/coding-agent-sdk、@modelcontextprotocol/sdk、zod（主版本为 3）。输出检测结果与推荐下一步。',
                 needApprove: true,
                 expected: z.object({
                     current_directory: z.string().describe('当前工作目录')
@@ -41,7 +41,7 @@ export default (server: McpServer) => {
             {
                 key: 'create_files',
                 desc: '创建 MCP 服务的基础结构',
-                actionHit: '不需要再做任何代码修改和文件修改。请直接进入到下一步任务 install_dependencies。',
+                instruction: '不需要再做任何代码修改和文件修改。请直接进入到下一步任务 install_dependencies。',
                 action: async () => {
                     try {
                         // 目标目录：当前工作目录
@@ -91,7 +91,7 @@ export default (server: McpServer) => {
             {
                 key: 'install_dependencies',
                 desc: '安装依赖',
-                actionHit: `
+                instruction: `
                 1. 安装 SDK 依赖：
                 2) 修改 @tencent/coding-agent-sdk 的版本为 latest 版本
                 3) 安装所有依赖 npm install --registry https://mirrors.tencent.com/npm/
@@ -104,7 +104,7 @@ export default (server: McpServer) => {
             {
                 key: 'ask_user_info',
                 desc: '询问用户基础信息',
-                actionHit: `
+                instruction: `
                 请询问用户：
                 1. 服务名称、服务描述
                 2. 修改 package.json 中的name、description、bin
@@ -120,7 +120,7 @@ export default (server: McpServer) => {
             {
                 key: 'check_service',
                 desc: '检查服务是否创建成功',
-                actionHit: `
+                instruction: `
                 1. npm run build 验证构建是否成功
                 2. npm run start 验证服务是否启动成功
                 `,
@@ -132,7 +132,7 @@ export default (server: McpServer) => {
             {
                 key: 'ask_next_task',
                 desc: '询问是否继续创建 MCP 工具',
-                actionHit: '请询问用户是否需要调用 create_tool 来帮助创建工具。如果用户同意，则调用 create_tool 工具。如果用户不同意，则结束流程并提示他可以通过 create_tool 来创建 MCP Tools。',
+                instruction: '请询问用户是否需要调用 create_tool 来帮助创建工具。如果用户同意，则调用 create_tool 工具。如果用户不同意，则结束流程并提示他可以通过 create_tool 来创建 MCP Tools。',
                 needApprove: true,
                 expected: z.object({
                     agree: z.boolean().describe('是否需要继续创建工具')

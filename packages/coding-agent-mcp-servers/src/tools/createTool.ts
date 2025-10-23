@@ -23,7 +23,7 @@ export default (server: McpServer) => {
         {
             key: 'collect_tool_info',
             desc: '收集新工具的基本信息',
-            actionHit: `
+            instruction: `
             请向用户询问：工具目的和目标。再从用户的回答里自动生成工具名/工具描述。
             `,
             needApprove: true,
@@ -35,14 +35,14 @@ export default (server: McpServer) => {
         {
             key: 'load_sdk_docs',
             desc: '加载 SDK 文档',
-            actionHit: '以下是 SDK 文档：\n' + SDK_DOCS,
+            instruction: '以下是 SDK 文档：\n' + SDK_DOCS,
             needApprove: false
         },
         {
             key: 'generate_task_list',
             desc: '收集新工具的任务列表',
-            actionHit: `
-            请向用户询问：任务列表，并从任务描述里自动生成任务的 key、desc、actionHit、needApprove、expected schema。
+            instruction: `
+            请向用户询问：任务列表，并从任务描述里自动生成任务的 key、desc、instruction、needApprove、expected schema。
             一个任务一个任务的引导用户创建，每次创建完后询问用户是否创建完毕。
             直到创建完毕后，再进行下一步。
             `,
@@ -52,7 +52,7 @@ export default (server: McpServer) => {
                 task_list: z.array(z.object({
                     key: z.string(),
                     desc: z.string(),
-                    actionHit: z.string().optional(),
+                    instruction: z.string().optional(),
                     needApprove: z.boolean().optional(),
                     expected: z.string().describe('基于 zod 的 expected schema 文本').optional()
                 })).min(1).describe('任务配置列表')
@@ -61,7 +61,7 @@ export default (server: McpServer) => {
         {
             key: 'register_tool',
             desc: '生成工具文件并注册该工具',
-            actionHit: `
+            instruction: `
             1. 请在 tools 目录下生成以工具名命名的 .ts 文件，内容参考基于 template 模版进行工具初始化
             2. 请修改 src/tools/index.ts：新增对上述工具文件的 import，并在 registerTools 中加入到初始化数组。
             `,
@@ -73,7 +73,7 @@ export default (server: McpServer) => {
         {
             key: 'validate_build',
             desc: '验证工具是否创建成功',
-            actionHit: `
+            instruction: `
             1. 请运行项目的 build 命令（pnpm build）以验证新增工具可编译。
             2. 请运行项目的 start 命令（pnpm start）以验证新增工具可启动。
             `,

@@ -33,14 +33,14 @@ describe('TaskExecutor', () => {
       {
         key: 'step1',
         desc: 'First',
-        actionHit: 'Collect',
+        instruction: 'Collect',
         expected: z.object({ ok: z.boolean() }),
         needApprove: false
       },
       {
         key: 'step2',
         desc: (expectedParams: Record<string, any>) => `Second uses ${expectedParams['step1']?.ok || 'unknown'}`,
-        actionHit: 'Use previous',
+        instruction: 'Use previous',
         needApprove: true
       }
     ]);

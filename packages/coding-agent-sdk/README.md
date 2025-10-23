@@ -58,7 +58,7 @@ agent.setDesc('我是一个示例编排 Agent')
     {
       key: 'collect',
       desc: '收集数据',
-      actionHit: '请收集必要的数据',
+      instruction: '请收集必要的数据',
       expected: z.object({
         data: z.string()
       })
@@ -66,7 +66,7 @@ agent.setDesc('我是一个示例编排 Agent')
     {
       key: 'analyze',
       desc: '分析数据',
-      actionHit: '请分析收集的数据',
+      instruction: '请分析收集的数据',
       expected: z.object({
         result: z.string(),
         confidence: z.number()
@@ -96,7 +96,7 @@ agent.setDesc('用户项目管理流程')
     {
       key: 'collect_user',
       desc: '收集用户信息',
-      actionHit: '请收集用户的基本信息',
+      instruction: '请收集用户的基本信息',
       expected: z.object({
         name: z.string(),
         email: z.string().email(),
@@ -107,7 +107,7 @@ agent.setDesc('用户项目管理流程')
       key: 'create_project',
       // 使用函数形式 - 动态生成配置
       desc: (params) => `为用户 ${params.collect_user.name} 创建项目`,
-      actionHit: (params) => {
+      instruction: (params) => {
         const user = params.collect_user;
         return `请为用户 ${user.name} (${user.email}) 创建项目`;
       },
@@ -154,7 +154,7 @@ agent.setDesc('通知发送流程')
     {
       key: 'collect_info',
       desc: '收集通知信息',
-      actionHit: '请提供收件人和消息内容',
+      instruction: '请提供收件人和消息内容',
       expected: z.object({
         recipient: z.string().email(),
         subject: z.string(),
@@ -164,7 +164,7 @@ agent.setDesc('通知发送流程')
     {
       key: 'send_notification',
       desc: (params) => `发送通知给 ${params.collect_info.recipient}`,
-      actionHit: (params) => '准备发送通知...',
+      instruction: (params) => '准备发送通知...',
       // action 执行实际的发送逻辑
       action: async (params) => {
         const { recipient, subject, message } = params.collect_info;
@@ -254,7 +254,7 @@ agent.setDesc('通知发送流程')
 1. 先执行当前任务的 `action(expectedParams)`（若存在）
 2. 收集 `actionResult`（如有返回值）
 3. 再构建该任务的提示词 `prompt`（当存在 `actionResult` 时，指引会明确提示“action 已执行完毕，应基于产出继续处理”）
-4. 返回数据包含 `prompt`、`actionHit` 与（如存在）`actionResult`
+4. 返回数据包含 `prompt`、`instruction` 与（如存在）`actionResult`
 
 建议你的 `action` 返回结构化结果，便于后续步骤使用。例如：
 
@@ -274,7 +274,7 @@ async action(params) {
 
 当存在 `actionResult` 时，执行指引会：
 
-- 说明“action 已执行完毕，`actionHit` 描述已完成的操作，`actionResult` 包含执行结果”
+- 说明"action 已执行完毕，`instruction` 描述已完成的操作，`actionResult` 包含执行结果"
 - 引导先审阅 `actionResult` 再继续生成符合 `expected` 的结构化结果
 
 这样可以有效避免 Agent 忽略已生成的模板、在同一文件重复创建内容等问题。
@@ -312,7 +312,7 @@ agent.setDesc('代码发布流程')
     {
       key: 'review_changes',
       desc: '审查代码变更',
-      actionHit: '请检查本次要发布的代码变更',
+      instruction: '请检查本次要发布的代码变更',
       expected: z.object({
         files: z.array(z.string()),
         description: z.string(),
@@ -324,7 +324,7 @@ agent.setDesc('代码发布流程')
     {
       key: 'run_tests',
       desc: '运行测试',
-      actionHit: '执行完整的测试套件',
+      instruction: '执行完整的测试套件',
       expected: z.object({
         passed: z.number(),
         failed: z.number(),
@@ -334,7 +334,7 @@ agent.setDesc('代码发布流程')
     {
       key: 'deploy_staging',
       desc: '部署到预发布环境',
-      actionHit: '将代码部署到 staging 环境',
+      instruction: '将代码部署到 staging 环境',
       action: async (params) => {
         // 执行部署逻辑
         const result = await deployToStaging(params.review_changes);
@@ -351,7 +351,7 @@ agent.setDesc('代码发布流程')
     {
       key: 'deploy_production',
       desc: '部署到生产环境',
-      actionHit: '将代码部署到生产环境',
+      instruction: '将代码部署到生产环境',
       action: async (params) => {
         const result = await deployToProduction(params.review_changes);
         return result;
@@ -384,7 +384,7 @@ agent.setDesc('内容发布审核流程')
     {
       key: 'generate_content',
       desc: '生成内容',
-      actionHit: '请生成营销文案',
+      instruction: '请生成营销文案',
       expected: z.object({
         title: z.string(),
         content: z.string(),
@@ -394,7 +394,7 @@ agent.setDesc('内容发布审核流程')
     {
       key: 'review_content',
       desc: (params) => `审核内容：${params.generate_content.title}`,
-      actionHit: (params) => `请审核以下内容：
+      instruction: (params) => `请审核以下内容：
 
 标题：${params.generate_content.title}
 正文：${params.generate_content.content}
@@ -407,7 +407,7 @@ agent.setDesc('内容发布审核流程')
     {
       key: 'publish_content',
       desc: '发布内容',
-      actionHit: '发布到线上',
+      instruction: '发布到线上',
       action: async (params) => {
         const content = params.generate_content;
         const result = await publishContent(content);
@@ -432,7 +432,7 @@ agent.setDesc('数据删除操作')
     {
       key: 'check_data',
       desc: '检查要删除的数据',
-      actionHit: '列出将要删除的数据',
+      instruction: '列出将要删除的数据',
       expected: z.object({
         count: z.number(),
         items: z.array(z.object({
@@ -444,7 +444,7 @@ agent.setDesc('数据删除操作')
     {
       key: 'confirm_deletion',
       desc: (params) => `确认删除 ${params.check_data.count} 条数据`,
-      actionHit: (params) => `⚠️ 警告：即将删除 ${params.check_data.count} 条数据
+      instruction: (params) => `⚠️ 警告：即将删除 ${params.check_data.count} 条数据
 
 ${params.check_data.items.map(item => `- ${item.id}: ${item.name}`).join('\n')}
 
@@ -455,7 +455,7 @@ ${params.check_data.items.map(item => `- ${item.id}: ${item.name}`).join('\n')}
     {
       key: 'execute_deletion',
       desc: '执行删除',
-      actionHit: '删除数据',
+      instruction: '删除数据',
       action: async (params) => {
         const items = params.check_data.items;
         const results = await batchDelete(items);
@@ -513,7 +513,7 @@ agent.setDesc('内容生成与发布流程')
     {
       key: 'analyze_topic',
       desc: '分析主题',
-      actionHit: '分析给定的主题，提取关键信息',
+      instruction: '分析给定的主题，提取关键信息',
       // AI 必须返回符合这个结构的数据
       expected: z.object({
         topic: z.string(),
@@ -526,7 +526,7 @@ agent.setDesc('内容生成与发布流程')
       key: 'generate_content',
       // 使用上一步 AI 生成并验证的数据
       desc: (params) => `为"${params.analyze_topic.topic}"生成内容`,
-      actionHit: (params) => {
+      instruction: (params) => {
         const { topic, keywords, targetAudience, tone } = params.analyze_topic;
         return `基于以下信息生成内容：
 - 主题：${topic}
@@ -548,7 +548,7 @@ agent.setDesc('内容生成与发布流程')
     {
       key: 'review_quality',
       desc: '内容质量评估',
-      actionHit: (params) => {
+      instruction: (params) => {
         const content = params.generate_content;
         return `评估以下内容的质量：
         
@@ -570,7 +570,7 @@ agent.setDesc('内容生成与发布流程')
     {
       key: 'publish',
       desc: '发布内容',
-      actionHit: (params) => {
+      instruction: (params) => {
         const content = params.generate_content;
         const quality = params.review_quality;
         return `发布内容到平台：
@@ -598,7 +598,7 @@ agent.setDesc('内容生成与发布流程')
 {
   key: 'analyze_topic',
   desc: '分析主题',
-  actionHit: '分析主题...'
+  instruction: '分析主题...'
   // 没有 expected，AI 可能返回任意格式：
   // - { result: "分析完成" }  ← 后续任务无法使用
   // - { topic: "xxx", keyword: "..." }  ← 字段名错误
@@ -609,7 +609,7 @@ agent.setDesc('内容生成与发布流程')
 {
   key: 'analyze_topic',
   desc: '分析主题',
-  actionHit: '分析主题...',
+  instruction: '分析主题...',
   expected: z.object({
     topic: z.string(),
     keywords: z.array(z.string()),
@@ -667,7 +667,7 @@ agent.setDesc('项目创建完整流程')
     {
       key: 'gather_requirements',
       desc: '收集项目需求',
-      actionHit: '请描述要创建的项目',
+      instruction: '请描述要创建的项目',
       expected: z.object({
         projectName: z.string(),
         projectType: z.enum(['web', 'mobile', 'api', 'cli']),
@@ -686,7 +686,7 @@ agent.setDesc('项目创建完整流程')
     {
       key: 'design_architecture',
       desc: (params) => `设计 ${params.gather_requirements.projectName} 的架构`,
-      actionHit: (params) => {
+      instruction: (params) => {
         const req = params.gather_requirements;
         return `基于以下需求设计架构：
 - 项目类型：${req.projectType}
@@ -708,7 +708,7 @@ agent.setDesc('项目创建完整流程')
     {
       key: 'generate_code_structure',
       desc: '生成代码结构',
-      actionHit: (params) => {
+      instruction: (params) => {
         const req = params.gather_requirements;
         const arch = params.design_architecture;
         return `生成代码结构：
@@ -736,9 +736,9 @@ agent.setDesc('项目创建完整流程')
 3. **越早发现问题越好** - 在生成环节就验证，而不是在使用时才报错
 4. **类型即文档** - `expected` 定义了清晰的数据契约
 
-### 使用 actionHit 指导 AI 生成符合预期的数据
+### 使用 instruction 指导 AI 生成符合预期的数据
 
-`actionHit` 是给 AI Agent 的执行指令，告诉 AI "应该做什么"和"如何输出数据"。配合前置任务的验证结果，动态生成精确的提示词，引导 AI 生成符合 `expected` 的数据。
+`instruction` 是给 AI Agent 的执行指令，告诉 AI "应该做什么"和"如何输出数据"。配合前置任务的验证结果，动态生成精确的提示词，引导 AI 生成符合 `expected` 的数据。
 
 **核心作用：**
 - **明确指令**：告诉 AI 当前任务要完成什么
@@ -755,8 +755,8 @@ agent.setTaskList([
   {
     key: 'analyze',
     desc: '分析需求',
-    // 静态 actionHit - 固定的指令
-    actionHit: '请分析用户需求，提取关键信息并以 JSON 格式返回，包含：topic、priority、estimatedHours',
+    // 静态 instruction - 固定的指令
+    instruction: '请分析用户需求，提取关键信息并以 JSON 格式返回，包含：topic、priority、estimatedHours',
     expected: z.object({
       topic: z.string(),
       priority: z.enum(['high', 'medium', 'low']),
@@ -778,7 +778,7 @@ agent.setDesc('代码审查流程')
     {
       key: 'fetch_changes',
       desc: '获取代码变更',
-      actionHit: '列出最近的代码变更，包括文件列表和修改行数',
+      instruction: '列出最近的代码变更，包括文件列表和修改行数',
       expected: z.object({
         files: z.array(z.object({
           path: z.string(),
@@ -792,8 +792,8 @@ agent.setDesc('代码审查流程')
     {
       key: 'analyze_changes',
       desc: '分析代码变更',
-      // 动态 actionHit - 基于前置任务结果
-      actionHit: (params) => {
+      // 动态 instruction - 基于前置任务结果
+      instruction: (params) => {
         const changes = params.fetch_changes;
         return `请分析以下代码变更：
 
@@ -820,7 +820,7 @@ ${changes.files.map(f => `- ${f.path} (+${f.linesAdded}/-${f.linesDeleted})`).jo
     {
       key: 'generate_review_plan',
       desc: '生成审查计划',
-      actionHit: (params) => {
+      instruction: (params) => {
         const changes = params.fetch_changes;
         const analysis = params.analyze_changes;
         
@@ -864,7 +864,7 @@ ${analysis.focusFiles.map(f => `- ${f}`).join('\n')}
 
 **指导 AI 输出格式**
 
-在 `actionHit` 中明确说明输出格式，提高首次生成成功率：
+在 `instruction` 中明确说明输出格式，提高首次生成成功率：
 
 ```typescript
 const agent = new CodingAgent('api_design_flow');
@@ -873,7 +873,7 @@ agent.setTaskList([
   {
     key: 'design_api',
     desc: '设计 API 接口',
-    actionHit: (params) => {
+    instruction: (params) => {
       const requirements = params.gather_requirements;
       return `请为以下功能设计 RESTful API：
 
@@ -924,7 +924,7 @@ agent.setTaskList([
   {
     key: 'check_content',
     desc: '检查内容质量',
-    actionHit: '分析内容的可读性、SEO 友好度和用户体验',
+    instruction: '分析内容的可读性、SEO 友好度和用户体验',
     expected: z.object({
       readabilityScore: z.number().min(0).max(100),
       seoScore: z.number().min(0).max(100),
@@ -935,7 +935,7 @@ agent.setTaskList([
   {
     key: 'optimize',
     desc: '优化内容',
-    actionHit: (params) => {
+    instruction: (params) => {
       const check = params.check_content;
       const lowScores = [];
       
@@ -982,7 +982,7 @@ agent.setTaskList([
   {
     key: 'analyze_requirements',
     desc: '分析需求',
-    actionHit: '分析项目需求',
+    instruction: '分析项目需求',
     expected: z.object({
       features: z.array(z.string()),
       complexity: z.enum(['low', 'medium', 'high'])
@@ -991,7 +991,7 @@ agent.setTaskList([
   {
     key: 'assess_resources',
     desc: '评估资源',
-    actionHit: '评估团队资源',
+    instruction: '评估团队资源',
     expected: z.object({
       developers: z.number(),
       designers: z.number(),
@@ -1001,7 +1001,7 @@ agent.setTaskList([
   {
     key: 'create_plan',
     desc: '创建项目计划',
-    actionHit: (params) => {
+    instruction: (params) => {
       const req = params.analyze_requirements;
       const res = params.assess_resources;
       
@@ -1050,7 +1050,7 @@ agent.setTaskList([
 ]);
 ```
 
-**actionHit 最佳实践：**
+**instruction 最佳实践：**
 
 1. **明确输出格式**：在指令中说明期望的 JSON 结构
 2. **提供上下文**：充分利用前置任务的数据
@@ -1062,10 +1062,10 @@ agent.setTaskList([
 
 ```typescript
 // ❌ 错误：指令模糊，AI 不知道输出什么格式
-actionHit: '分析一下这个项目'
+instruction: '分析一下这个项目'
 
 // ✓ 正确：明确指令，清晰的输出要求
-actionHit: `分析项目的可行性，评估以下方面：
+instruction: `分析项目的可行性，评估以下方面：
 1. 技术难度（返回 low/medium/high）
 2. 时间估算（返回小时数）
 3. 风险点（返回数组）
@@ -1073,10 +1073,10 @@ actionHit: `分析项目的可行性，评估以下方面：
 返回 JSON 格式：{ "difficulty": "...", "hours": ..., "risks": [...] }`
 
 // ❌ 错误：没有利用前置任务数据
-actionHit: '生成测试用例'
+instruction: '生成测试用例'
 
 // ✓ 正确：基于前置任务数据生成动态指令
-actionHit: (params) => {
+instruction: (params) => {
   const api = params.design_api;
   return `为以下 ${api.endpoints.length} 个 API 接口生成测试用例：
 ${api.endpoints.map(e => `- ${e.method} ${e.path}`).join('\n')}
@@ -1087,10 +1087,10 @@ ${api.endpoints.map(e => `- ${e.method} ${e.path}`).join('\n')}
 
 **核心要点：**
 
-1. **actionHit 是 AI 的行动指南** - 清晰的指令 = 更准确的输出
+1. **instruction 是 AI 的行动指南** - 清晰的指令 = 更准确的输出
 2. **动态生成指令** - 利用 `expectedParams` 提供上下文
 3. **格式即约束** - 在指令中明确说明 expected 的格式要求
-4. **减少验证失败** - 好的 actionHit 能显著提高首次生成成功率
+4. **减少验证失败** - 好的 instruction 能显著提高首次生成成功率
 
 ### 使用 setTaskList 编排 AI 工作流
 
@@ -1114,7 +1114,7 @@ agent.setTaskList([
   {
     key: 'task1',              // 任务唯一标识
     desc: '任务描述',           // 任务说明
-    actionHit: '执行指令',      // AI 的行动指令
+    instruction: '执行指令',      // AI 的行动指令
     expected: z.object({...}), // 输出验证规则
     needApprove: false,        // 是否需要审批
     template: '...',           // 可选的模板
@@ -1134,7 +1134,7 @@ agent.setDesc('简单分析器')
     {
       key: 'analyze',
       desc: '分析数据',
-      actionHit: '请分析输入的数据并提取关键信息',
+      instruction: '请分析输入的数据并提取关键信息',
       expected: z.object({
         summary: z.string(),
         keyPoints: z.array(z.string())
@@ -1154,7 +1154,7 @@ agent.setDesc('内容生成流水线')
     {
       key: 'gather_requirements',
       desc: '收集内容需求',
-      actionHit: '请描述你想要生成的内容',
+      instruction: '请描述你想要生成的内容',
       expected: z.object({
         topic: z.string(),
         style: z.enum(['formal', 'casual']),
@@ -1165,7 +1165,7 @@ agent.setDesc('内容生成流水线')
     {
       key: 'create_outline',
       desc: (params) => `为"${params.gather_requirements.topic}"创建大纲`,
-      actionHit: (params) => {
+      instruction: (params) => {
         const req = params.gather_requirements;
         return `创建 ${req.style} 风格的文章大纲，目标长度 ${req.length} 字`;
       },
@@ -1181,7 +1181,7 @@ agent.setDesc('内容生成流水线')
     {
       key: 'generate_content',
       desc: '生成完整内容',
-      actionHit: (params) => {
+      instruction: (params) => {
         const req = params.gather_requirements;
         const outline = params.create_outline;
         return `根据大纲"${outline.title}"生成完整内容，风格：${req.style}`;
@@ -1195,7 +1195,7 @@ agent.setDesc('内容生成流水线')
     {
       key: 'quality_check',
       desc: '内容质量检查',
-      actionHit: (params) => {
+      instruction: (params) => {
         const req = params.gather_requirements;
         const content = params.generate_content;
         return `检查内容质量：
@@ -1226,7 +1226,7 @@ agent.setTaskList([
   {
     key: 'classify',
     desc: '分类任务',
-    actionHit: '判断任务类型',
+    instruction: '判断任务类型',
     expected: z.object({
       type: z.enum(['simple', 'complex']),
       confidence: z.number()
@@ -1235,7 +1235,7 @@ agent.setTaskList([
   {
     key: 'process',
     desc: '处理任务',
-    actionHit: (params) => {
+    instruction: (params) => {
       const type = params.classify.type;
       
       // 根据类型给出不同的处理指令
@@ -1273,7 +1273,7 @@ agent.setTaskList([
   {
     key: 'fetch_user_data',
     desc: '获取用户数据',
-    actionHit: '获取用户的基本信息',
+    instruction: '获取用户的基本信息',
     expected: z.object({
       userId: z.string(),
       name: z.string(),
@@ -1284,7 +1284,7 @@ agent.setTaskList([
   {
     key: 'fetch_system_data',
     desc: '获取系统数据',
-    actionHit: '获取系统的运行状态',
+    instruction: '获取系统的运行状态',
     expected: z.object({
       status: z.string(),
       uptime: z.number(),
@@ -1295,7 +1295,7 @@ agent.setTaskList([
   {
     key: 'generate_report',
     desc: '生成报告',
-    actionHit: (params) => {
+    instruction: (params) => {
       const user = params.fetch_user_data;
       const system = params.fetch_system_data;
       
@@ -1324,7 +1324,7 @@ agent.setDesc('功能开发完整流程')
     {
       key: 'analyze_requirements',
       desc: '分析功能需求',
-      actionHit: '详细分析要开发的功能',
+      instruction: '详细分析要开发的功能',
       expected: z.object({
         feature: z.string(),
         userStories: z.array(z.string()),
@@ -1335,7 +1335,7 @@ agent.setDesc('功能开发完整流程')
     {
       key: 'design_architecture',
       desc: '设计技术架构',
-      actionHit: (params) => {
+      instruction: (params) => {
         const req = params.analyze_requirements;
         return `为功能"${req.feature}"设计技术架构，需要实现 ${req.userStories.length} 个用户故事`;
       },
@@ -1350,7 +1350,7 @@ agent.setDesc('功能开发完整流程')
     {
       key: 'generate_scaffold',
       desc: '生成代码框架',
-      actionHit: (params) => {
+      instruction: (params) => {
         const arch = params.design_architecture;
         return `生成代码框架，包含 ${arch.components.length} 个组件`;
       },
@@ -1366,7 +1366,7 @@ agent.setDesc('功能开发完整流程')
     {
       key: 'generate_tests',
       desc: '生成测试用例',
-      actionHit: (params) => {
+      instruction: (params) => {
         const req = params.analyze_requirements;
         return `为每个验收标准生成测试用例：\n${req.acceptance.join('\n')}`;
       },
@@ -1382,7 +1382,7 @@ agent.setDesc('功能开发完整流程')
     {
       key: 'generate_documentation',
       desc: '生成开发文档',
-      actionHit: (params) => {
+      instruction: (params) => {
         const req = params.analyze_requirements;
         const arch = params.design_architecture;
         const scaffold = params.generate_scaffold;
@@ -1475,7 +1475,7 @@ agent.setTaskList([
   {
     key: 'classify',
     desc: '分类任务',
-    actionHit: '判断任务类型',
+    instruction: '判断任务类型',
     expected: z.object({
       type: z.enum(['simple', 'complex']),
       confidence: z.number()
@@ -1492,19 +1492,19 @@ agent.setTaskList([
   {
     key: 'simple_process',
     desc: '简单处理',
-    actionHit: '使用简单流程处理',
+    instruction: '使用简单流程处理',
     nextTask: 'final'  // 处理完跳到最终任务
   },
   {
     key: 'complex_process',
     desc: '复杂处理',
-    actionHit: '使用复杂流程处理'
+    instruction: '使用复杂流程处理'
     // 不配置 nextTask，默认顺序执行到下一个任务
   },
   {
     key: 'final',
     desc: '最终汇总',
-    actionHit: (params) => {
+    instruction: (params) => {
       // 可以访问执行过的任务结果
       const type = params.classify.type;
       const result = params[type === 'simple' ? 'simple_process' : 'complex_process'];
@@ -1690,7 +1690,7 @@ nextTask: (params) => {
 **执行顺序（重要）：**
 
 父任务本身也是可执行的任务：
-1. 先执行父任务（可以有 actionHit、expected、action）
+1. 先执行父任务（可以有 instruction、expected、action）
 2. 父任务完成后，自动执行第一个子任务
 3. 所有子任务按顺序执行完毕
 4. 执行父任务的 nextTask（如果有）
@@ -1718,13 +1718,13 @@ agent.setTaskList([
       {
         key: 'create_structure',
         desc: '创建目录结构',
-        actionHit: '创建 src、public 等目录',
+        instruction: '创建 src、public 等目录',
         expected: z.object({ created: z.boolean() })
       },
       {
         key: 'init_git',
         desc: '初始化 Git',
-        actionHit: '执行 git init',
+        instruction: '执行 git init',
         expected: z.object({ initialized: z.boolean() })
       }
     ],
@@ -1752,7 +1752,7 @@ agent.setTaskList([
     key: 'setup_react_project',
     desc: '设置 React 项目',
     // 🎯 父任务先收集配置
-    actionHit: '询问用户项目配置：项目名称、端口号、是否使用 TypeScript',
+    instruction: '询问用户项目配置：项目名称、端口号、是否使用 TypeScript',
     expected: z.object({
       projectName: z.string(),
       port: z.number(),
@@ -1763,7 +1763,7 @@ agent.setTaskList([
       {
         key: 'create_structure',
         desc: '创建项目结构',
-        actionHit: (params) => {
+        instruction: (params) => {
           const config = params.setup_react_project;
           return `创建项目 "${config.projectName}" 的目录结构，` +
                  `${config.useTypeScript ? '使用 TypeScript' : '使用 JavaScript'}`;
@@ -1773,7 +1773,7 @@ agent.setTaskList([
       {
         key: 'config_webpack',
         desc: '配置 Webpack',
-        actionHit: (params) => {
+        instruction: (params) => {
           const config = params.setup_react_project;
           return `配置 Webpack，开发服务器端口：${config.port}`;
         },
@@ -1782,7 +1782,7 @@ agent.setTaskList([
       {
         key: 'create_entry',
         desc: '创建入口文件',
-        actionHit: (params) => {
+        instruction: (params) => {
           const config = params.setup_react_project;
           const ext = config.useTypeScript ? 'tsx' : 'jsx';
           return `创建 src/index.${ext} 入口文件`;
@@ -1795,7 +1795,7 @@ agent.setTaskList([
   {
     key: 'install_deps',
     desc: '安装依赖',
-    actionHit: (params) => {
+    instruction: (params) => {
       const deps = params.setup_react_project.useTypeScript 
         ? 'react react-dom typescript @types/react @types/react-dom'
         : 'react react-dom';
@@ -1908,7 +1908,7 @@ agent.setTaskList([
       {
         key: 'child2',
         desc: '子任务 2',
-        actionHit: (params) => {
+        instruction: (params) => {
           // 可以直接访问 child1 的结果
           const value = params.child1.value;
           return `使用 child1 的值：${value}`;
@@ -2106,12 +2106,12 @@ agent.setTaskList([
 ```typescript
 {
   key: 'setup_project',
-  actionHit: '询问项目配置',  // 父任务收集
+  instruction: '询问项目配置',  // 父任务收集
   expected: z.object({ projectName: z.string() }),
   subTaskList: [
     {
       key: 'create_dirs',
-      actionHit: (params) => `为 ${params.setup_project.projectName} 创建目录`  // 子任务使用
+      instruction: (params) => `为 ${params.setup_project.projectName} 创建目录`  // 子任务使用
     }
   ]
 }
@@ -2143,7 +2143,7 @@ agent.setTaskList([
   // React 分支
   {
     key: 'create_react_app',
-    actionHit: '询问 React 项目配置',
+    instruction: '询问 React 项目配置',
     expected: z.object({ projectName: z.string() }),
     // 🎯 subTaskList 实现分解
     subTaskList: [
@@ -2156,7 +2156,7 @@ agent.setTaskList([
   // Vue 分支
   {
     key: 'create_vue_app',
-    actionHit: '询问 Vue 项目配置',
+    instruction: '询问 Vue 项目配置',
     expected: z.object({ projectName: z.string() }),
     subTaskList: [
       { key: 'vue_structure', desc: '创建结构' },
@@ -2200,7 +2200,7 @@ agent.setDesc('React 组件生成器')
     {
       key: 'generate_component',
       desc: '生成 React 组件',
-      actionHit: '生成一个 Button 组件',
+      instruction: '生成一个 Button 组件',
       // template 就是 Few-Shot 示例 - 给 AI 看一个代码模板
       template: `import React from 'react';
 
@@ -2250,7 +2250,7 @@ agent.setTaskList([
   {
     key: 'important_analysis',
     desc: '执行重要的数据分析',
-    actionHit: '分析用户行为数据',
+    instruction: '分析用户行为数据',
     expected: z.object({
       totalUsers: z.number(),
       activeRate: z.number()
@@ -2261,7 +2261,7 @@ agent.setTaskList([
     key: 'generate_report',
     desc: '生成分析报告',
     useMemory: ['important_analysis'],  // 👈 召回之前的分析结果
-    actionHit: (params) => {
+    instruction: (params) => {
       const analysis = params._memory.important_analysis;
       return `基于分析结果（活跃率：${analysis.result.activeRate}%），生成报告`;
     }
@@ -2294,7 +2294,7 @@ agent.setTaskList([
       }
       return [];
     },
-    actionHit: (params) => {
+    instruction: (params) => {
       const hasMemory = params._memory?.analyze_complexity;
       return hasMemory 
         ? `基于历史分析结果执行任务` 
