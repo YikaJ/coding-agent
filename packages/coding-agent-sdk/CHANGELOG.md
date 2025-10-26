@@ -1,5 +1,11 @@
 ## Unreleased
 
+## 1.5.0
+
+### Minor Changes
+
+- feat: 支持快照能力
+
 ## 1.4.0
 
 ### Minor Changes
