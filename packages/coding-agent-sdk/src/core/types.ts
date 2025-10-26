@@ -13,6 +13,7 @@ export enum ACTION_TYPE {
     GET_MEMORY = 'get_memory',
     SUBMIT_AND_NEXT = 'submit_and_next',
     GET_STATUS = 'get_status',
+    RESUME_FROM_SNAPSHOT = 'resume_from_snapshot',  // 新增：从快照恢复
 }
 
 // 任务配置
@@ -32,6 +33,7 @@ export interface TaskConfig {
     subTaskList?: TaskConfig[];  // 支持嵌套子任务，最大 5 层
     saveMemory?: 'file' | MemoryConfig;  // 保存记忆（支持字符串快捷方式或详细配置）
     useMemory?: string[] | ((expectedParams: Record<string, any>) => string[]);  // 召回指定任务的记忆
+    enableSnapshot?: boolean;  // 是否启用快照，默认 true
 }
 
 // Action 输入
@@ -39,6 +41,7 @@ export interface ActionInput {
     action: ACTION_TYPE;
     task?: string;
     result?: string;
+    runId?: string;  // 执行会话 ID，用于恢复快照
     [key: string]: any;
 }
 
@@ -78,6 +81,22 @@ export interface MemoryContent {
     result: any;
     validationSchema?: any;
     prompt?: string;
+}
+
+// 快照配置
+export interface SnapshotConfig {
+    type: 'file' | 'database' | 'custom';
+    [key: string]: any;
+}
+
+// 任务快照结构
+export interface TaskSnapshot {
+    runId: string;
+    timestamp: number;  // 快照创建时间
+    currentTaskKey: string;  // 当前完成的任务
+    toolName: string;  // 工具名称
+    taskStates: Record<string, TaskStateEnum>;  // 简化：只存储状态
+    taskResults: Record<string, any>;  // 所有已完成任务的结果
 }
 
 // 常量定义

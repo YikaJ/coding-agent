@@ -4,6 +4,7 @@ import { TaskStateEnum, ActionInput, TaskResult, ValidationResult, MemoryContent
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import { MemoryService } from './MemoryService.js';
 import { Logger } from './Logger.js';
+import { SnapshotService } from './SnapshotService.js';
 
 /**
  * 验证服务
@@ -81,16 +82,21 @@ export class ValidationService {
 export class TaskExecutor {
     private promptBuilder: PromptBuilder;
     private memoryService: MemoryService;
+    private snapshotService: SnapshotService;
     private logger: Logger;
+    private toolName: string;
 
     constructor(
         private validationService: ValidationService,
         private taskRepository: TaskRepository,
-        logger?: Logger
+        logger?: Logger,
+        toolName?: string
     ) {
         this.promptBuilder = new PromptBuilder();
         this.logger = logger || new Logger();
         this.memoryService = new MemoryService(undefined, this.logger);
+        this.snapshotService = new SnapshotService(undefined, this.logger);
+        this.toolName = toolName || 'unknown';
     }
 
     async executeTask(taskKey?: string, runId?: string | null): Promise<TaskResult> {
@@ -129,6 +135,9 @@ export class TaskExecutor {
                 try {
                     actionResult = await task.executeAction(expectedParams);
                     await this.logger.sdkLog(`Task ${task.key}: action executed successfully, actionResult=${JSON.stringify(actionResult)}`);
+                    
+                    // 保存 actionResult 到任务仓库
+                    this.taskRepository.setTaskResult(task.key, actionResult, 'action');
                 } catch (error) {
                     await this.logger.sdkLog(`Task ${task.key}: action execution failed: ${error instanceof Error ? error.message : String(error)}`);
                     throw error;
@@ -185,7 +194,7 @@ export class TaskExecutor {
 
         if (validationResult.isValid) {
             // 存储验证结果到任务仓库
-            this.taskRepository.setTaskResult(taskKey, validationResult.data);
+            this.taskRepository.setTaskResult(taskKey, validationResult.data, 'expected');
             
             // 如果不需要审批，直接标记为完成
             if (!task.requiresApproval()) {
@@ -197,6 +206,11 @@ export class TaskExecutor {
                     await this.logger.sdkLog(`Writing memory for task ${taskKey}...`);
                     await this.writeTaskMemory(task, validationResult.data, runId);
                     await this.logger.sdkLog(`Memory written successfully for task ${taskKey}`);
+                }
+
+                // 保存快照（新增）
+                if (this.shouldSaveSnapshot(task) && runId) {
+                    await this.saveSnapshot(runId, taskKey);
                 }
             }
 
@@ -305,5 +319,54 @@ export class TaskExecutor {
      */
     getTaskRepository(): TaskRepository {
         return this.taskRepository;
+    }
+
+    // 新增：判断是否需要保存快照
+    private shouldSaveSnapshot(task: Task): boolean {
+        return task.config.enableSnapshot !== false;  // 默认 true
+    }
+
+    // 新增：保存快照
+    private async saveSnapshot(runId: string, currentTaskKey: string): Promise<void> {
+        try {
+            await this.logger.sdkLog(`Saving snapshot for tool=${this.toolName}, task=${currentTaskKey}`);
+            const snapshot = this.taskRepository.createSnapshot(runId, currentTaskKey, this.toolName);
+            await this.snapshotService.saveSnapshot(snapshot);
+            await this.logger.sdkLog(`Snapshot saved successfully`);
+        } catch (error) {
+            await this.logger.sdkLog(`Failed to save snapshot: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    // 新增：从快照恢复
+    async resumeFromSnapshot(runId: string): Promise<{ success: boolean; currentTask?: string; error?: string }> {
+        try {
+            await this.logger.sdkLog(`Attempting to resume from snapshot: tool=${this.toolName}`);
+            
+            const snapshot = await this.snapshotService.loadLatestSnapshot(this.toolName);
+            if (!snapshot) {
+                return { success: false, error: 'No snapshot found for this tool' };
+            }
+
+            // 恢复任务状态和结果
+            this.taskRepository.restoreFromSnapshot(snapshot);
+            
+            await this.logger.sdkLog(`Snapshot restored, current task: ${snapshot.currentTaskKey}`);
+            
+            // 获取下一个任务
+            const nextTask = this.taskRepository.getNextTask(
+                snapshot.currentTaskKey,
+                this.taskRepository.getAllTaskResultsAsRecord()
+            );
+
+            return {
+                success: true,
+                currentTask: nextTask?.key || snapshot.currentTaskKey
+            };
+        } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            await this.logger.sdkLog(`Failed to resume from snapshot: ${errorMessage}`);
+            return { success: false, error: errorMessage };
+        }
     }
 }

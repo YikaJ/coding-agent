@@ -2457,3 +2457,227 @@ grep -i "error\|failed" .coding-agent/debug.log
 - 文件操作
 - 自定义错误和调试信息
 
+## 任务快照与恢复
+
+### 为什么需要任务快照？
+
+在复杂的 AI 工作流中，任务执行可能会因为各种原因中断：
+- 网络问题导致连接断开
+- 系统资源不足导致进程被杀死
+- 用户主动停止执行
+- 程序异常崩溃
+
+任务快照功能允许在任务中断后，从最近的检查点恢复执行，避免重新开始整个流程。
+
+### 快照的自动保存机制
+
+SDK 会在以下时机自动保存快照：
+- 任务完成并验证通过后（`submit_and_next` 成功）
+- 包含 `action` 和 `expected` 的完整结果
+
+快照包含：
+- 所有任务的状态（pending/running/completed/failed）
+- 所有已完成任务的 `expected` 结果
+- 所有已完成任务的 `action` 结果
+- 当前执行到的任务位置
+- 执行会话 ID（runId）
+
+### 如何禁用快照
+
+默认情况下，所有任务都会启用快照功能。可以通过配置禁用：
+
+```typescript
+const agent = new CodingAgent('my_agent');
+
+agent.setTaskList([
+  {
+    key: 'sensitive_task',
+    desc: '敏感任务',
+    instruction: '执行敏感操作',
+    enableSnapshot: false,  // 禁用快照
+    expected: z.object({
+      result: z.string()
+    })
+  }
+]);
+```
+
+### 如何从快照恢复任务
+
+当任务中断后，可以通过 `resume_from_snapshot` action 恢复：
+
+```typescript
+// 恢复执行
+const result = await agent.execute({
+  action: ACTION_TYPE.RESUME_FROM_SNAPSHOT,
+  runId: 'your_run_id'  // 原始执行的 runId
+});
+
+// 返回结果
+{
+  "success": true,
+  "currentTask": "next_task_key",  // 下一个要执行的任务
+  "error": null
+}
+```
+
+### 快照文件的存储位置和命名
+
+快照文件存储在项目根目录的 `.coding-agent/snapshots/` 目录下，使用可读的时间格式命名：
+
+```
+.coding-agent/
+├── snapshots/
+│   ├── 20251026143000_create_tool.json  # 可读的时间格式
+│   ├── 20251026143100_create_tool.json
+│   └── 20251026143200_debug_tool.json
+├── memories/               # 任务记忆文件
+└── debug.log              # 调试日志
+```
+
+**文件命名格式：** `{YYYYMMDDHHmmss}_{toolName}.json`
+
+- `YYYYMMDDHHmmss`: 可读的时间格式（如 `20251026143000` = 2025年10月26日 14:30:00）
+- `toolName`: 工具名称（从 `CodingAgent` 构造函数的 `name` 参数获取）
+
+### 快照自动清理机制
+
+SDK 在每次保存快照时自动清理：
+- 删除超过 30 分钟的快照文件
+- 保留最近 3 个快照作为兜底保护（即使超过 30 分钟）
+- 按工具名称分组清理（只清理同一工具的快照）
+
+### 快照恢复的完整示例
+
+```typescript
+import { CodingAgent, ACTION_TYPE } from '@tencent/coding-agent-sdk';
+import z from 'zod';
+
+const agent = new CodingAgent('resumable_workflow');
+
+agent.setTaskList([
+  {
+    key: 'collect_data',
+    desc: '收集数据',
+    instruction: '收集用户数据',
+    action: async () => {
+      // 模拟可能失败的操作
+      const data = await fetchUserData();
+      return { users: data };
+    },
+    expected: z.object({
+      users: z.array(z.object({
+        id: z.string(),
+        name: z.string()
+      }))
+    })
+  },
+  {
+    key: 'process_data',
+    desc: '处理数据',
+    instruction: '处理收集的数据',
+    expected: z.object({
+      processed: z.number(),
+      summary: z.string()
+    })
+  },
+  {
+    key: 'generate_report',
+    desc: '生成报告',
+    instruction: '生成最终报告',
+    expected: z.object({
+      report: z.string(),
+      generatedAt: z.string()
+    })
+  }
+]);
+
+// 正常执行流程
+try {
+  // 开始执行
+  let result = await agent.execute({
+    action: ACTION_TYPE.EXECUTE_TASK
+  });
+  
+  // 提交第一个任务的结果
+  result = await agent.execute({
+    action: ACTION_TYPE.SUBMIT_AND_NEXT,
+    task: 'collect_data',
+    result: JSON.stringify({
+      users: [
+        { id: '1', name: 'Alice' },
+        { id: '2', name: 'Bob' }
+      ]
+    })
+  });
+  
+  // 如果在这里中断了...
+  
+} catch (error) {
+  console.log('执行中断，准备恢复...');
+  
+  // 从快照恢复
+  const resumeResult = await agent.execute({
+    action: ACTION_TYPE.RESUME_FROM_SNAPSHOT,
+    runId: agent.getCurrentRunId()  // 获取当前 runId
+  });
+  
+  if (resumeResult.success) {
+    console.log(`恢复成功，继续执行任务: ${resumeResult.currentTask}`);
+    
+    // 继续执行剩余任务...
+    result = await agent.execute({
+      action: ACTION_TYPE.EXECUTE_TASK,
+      task: resumeResult.currentTask
+    });
+  }
+}
+```
+
+### 快照功能的最佳实践
+
+1. **合理设置快照点**：
+   - 在关键任务完成后自动保存
+   - 避免在敏感操作前保存快照
+
+2. **处理恢复逻辑**：
+   - 检查恢复是否成功
+   - 验证恢复后的任务状态
+   - 处理恢复失败的情况
+
+3. **清理旧快照**：
+   - 定期清理过期的快照文件
+   - 避免占用过多磁盘空间
+
+4. **监控快照状态**：
+   - 通过日志监控快照保存和恢复过程
+   - 记录快照相关的错误信息
+
+### 快照与 Memory 的区别
+
+| 功能 | 快照 (Snapshot) | 记忆 (Memory) |
+|------|----------------|---------------|
+| **目的** | 任务中断恢复 | 跨任务信息传递 |
+| **内容** | 完整执行状态 | 任务执行过程 |
+| **时机** | 任务完成后 | 任务完成后 |
+| **使用** | 恢复执行 | 后续任务召回 |
+| **存储** | `.coding-agent/snapshots/` | `.coding-agent/memories/` |
+
+### 扩展性考虑
+
+快照服务采用可扩展的设计，未来可以支持：
+- 数据库存储（PostgreSQL、MongoDB 等）
+- 云存储（AWS S3、阿里云 OSS 等）
+- 分布式快照（Redis、Memcached 等）
+
+```typescript
+// 未来可能的扩展配置
+const agent = new CodingAgent('my_agent', {
+  snapshotConfig: {
+    type: 'database',
+    connection: 'postgresql://...',
+    table: 'task_snapshots'
+  }
+});
+```
+

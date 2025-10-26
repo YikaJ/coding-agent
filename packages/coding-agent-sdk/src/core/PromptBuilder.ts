@@ -11,7 +11,7 @@ export class PromptBuilder {
      * 参数描述文本 - 统一管理
      */
     static readonly PARAM_DESCRIPTIONS = {
-        ACTION: 'Current action: execute_task | get_memory | submit_and_next | get_status',
+        ACTION: 'Current action: execute_task | get_memory | submit_and_next | get_status | resume_from_snapshot',
         TASK: 'Task key; for execute_task defaults to first task, for submit_and_next defaults to current task',
         RESULT: 'Only for submit_and_next: structured output produced by the upper Agent per instruction and expected, MUST be a JSON string'
     };

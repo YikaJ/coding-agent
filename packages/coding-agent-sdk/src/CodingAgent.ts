@@ -34,7 +34,8 @@ export class CodingAgent {
         this.executor = new TaskExecutor(
             validationService,
             this.taskRepository,
-            this.logger
+            this.logger,
+            this.name
         );
         
         // 启动日志
@@ -81,7 +82,8 @@ export class CodingAgent {
                 ACTION_TYPE.EXECUTE_TASK, 
                 ACTION_TYPE.GET_MEMORY, 
                 ACTION_TYPE.SUBMIT_AND_NEXT, 
-                ACTION_TYPE.GET_STATUS
+                ACTION_TYPE.GET_STATUS,
+                ACTION_TYPE.RESUME_FROM_SNAPSHOT  // 新增
             ]).describe(PromptBuilder.PARAM_DESCRIPTIONS.ACTION),
             
             task: z.string()
@@ -90,6 +92,10 @@ export class CodingAgent {
                 
             result: z.string()
                 .describe(PromptBuilder.PARAM_DESCRIPTIONS.RESULT)
+                .optional(),
+            
+            runId: z.string()
+                .describe('执行会话 ID，用于恢复快照')
                 .optional(),
         };
     }
@@ -127,6 +133,19 @@ export class CodingAgent {
                     result = this.executor.getStatus();
                     // 添加 runId 信息
                     result.currentRunId = this.currentRunId;
+                    break;
+                    
+                case ACTION_TYPE.RESUME_FROM_SNAPSHOT:
+                    if (!input.runId) {
+                        throw new Error('runId is required for resume_from_snapshot');
+                    }
+                    await this.logger.sdkLog(`Resuming from snapshot: ${input.runId}`);
+                    result = await this.executor.resumeFromSnapshot(input.runId);
+                    
+                    // 如果恢复成功，更新 currentRunId
+                    if (result.success) {
+                        this.currentRunId = input.runId;
+                    }
                     break;
                     
                 default:

@@ -1,6 +1,7 @@
 import z from 'zod';
 import { TaskExecutor, ValidationService } from '../core/Executor.js';
 import { TaskRepository } from '../core/Task.js';
+import { TaskStateEnum } from '../core/types.js';
 
 describe('TaskExecutor', () => {
   test('executeTask builds data with schema and flags', async () => {
@@ -245,6 +246,144 @@ describe('TaskExecutor with Memory', () => {
 
     expect(validation.success).toBe(true);
     // 不应该尝试写入 memory
+  });
+
+  describe('Snapshot functionality', () => {
+    test('should save snapshot after task completion', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'test_task',
+          desc: 'Test task',
+          instruction: 'Test instruction',
+          expected: z.object({ result: z.string() })
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      
+      // Mock the snapshot service
+      const mockSaveSnapshot = jest.fn().mockResolvedValue(undefined);
+      (executor as any).snapshotService = {
+        saveSnapshot: mockSaveSnapshot
+      };
+
+      // Execute and validate task
+      await executor.executeTask('test_task', 'test_run_123');
+      const validation = await executor.validateResult(
+        'test_task',
+        JSON.stringify({ result: 'test' }),
+        'test_run_123'
+      );
+
+      expect(validation.success).toBe(true);
+      expect(mockSaveSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          runId: 'test_run_123',
+          currentTaskKey: 'test_task',
+          toolName: 'test_tool',
+          taskStates: expect.any(Object),
+          taskResults: expect.any(Object)
+        })
+      );
+    });
+
+    test('should not save snapshot when enableSnapshot is false', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'test_task',
+          desc: 'Test task',
+          instruction: 'Test instruction',
+          expected: z.object({ result: z.string() }),
+          enableSnapshot: false
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo);
+      
+      // Mock the snapshot service
+      const mockSaveSnapshot = jest.fn().mockResolvedValue(undefined);
+      (executor as any).snapshotService = {
+        saveSnapshot: mockSaveSnapshot
+      };
+
+      // Execute and validate task
+      await executor.executeTask('test_task', 'test_run_123');
+      const validation = await executor.validateResult(
+        'test_task',
+        JSON.stringify({ result: 'test' }),
+        'test_run_123'
+      );
+
+      expect(validation.success).toBe(true);
+      expect(mockSaveSnapshot).not.toHaveBeenCalled();
+    });
+
+    test('should resume from snapshot successfully', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'task1',
+          desc: 'Task 1',
+          instruction: 'Task 1 instruction',
+          expected: z.object({ result: z.string() })
+        },
+        {
+          key: 'task2',
+          desc: 'Task 2',
+          instruction: 'Task 2 instruction',
+          expected: z.object({ result: z.string() })
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      
+      // Mock snapshot data
+      const mockSnapshot = {
+        runId: 'test_run_123',
+        timestamp: Date.now(),
+        currentTaskKey: 'task1',
+        toolName: 'test_tool',
+        taskStates: {
+          'task1': TaskStateEnum.COMPLETED
+        },
+        taskResults: {
+          'task1': {
+            expectedResult: { result: 'task1_result' },
+            actionResult: { action: 'task1_action' }
+          }
+        }
+      };
+
+      // Mock the snapshot service
+      const mockLoadSnapshot = jest.fn().mockResolvedValue(mockSnapshot);
+      (executor as any).snapshotService = {
+        loadLatestSnapshot: mockLoadSnapshot
+      };
+
+      const result = await executor.resumeFromSnapshot('test_run_123');
+
+      expect(result.success).toBe(true);
+      expect(result.currentTask).toBe('task2');
+      expect(mockLoadSnapshot).toHaveBeenCalledWith('test_tool');
+    });
+
+    test('should handle snapshot not found', async () => {
+      const repo = new TaskRepository();
+      const executor = new TaskExecutor(new ValidationService(), repo);
+      
+      // Mock the snapshot service to return null
+      const mockLoadSnapshot = jest.fn().mockResolvedValue(null);
+      (executor as any).snapshotService = {
+        loadLatestSnapshot: mockLoadSnapshot
+      };
+
+      const result = await executor.resumeFromSnapshot('non_existent_run');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('No snapshot found for this tool');
+    });
   });
 });
 

@@ -1,5 +1,5 @@
 import z from "zod";
-import { TaskConfig, TaskStateEnum, MAX_NESTING_LEVEL } from './types.js';
+import { TaskConfig, TaskStateEnum, MAX_NESTING_LEVEL, TaskSnapshot } from './types.js';
 
 /**
  * 任务状态值对象
@@ -256,7 +256,11 @@ export class Task {
 export class TaskRepository {
     private rootTasks: Task[] = [];
     private taskMap: Map<string, Task> = new Map();
-    private taskResults: Map<string, any> = new Map();
+    // 修改存储结构：存储完整的任务结果（包含 expected 和 action）
+    private taskResults: Map<string, {
+        expectedResult?: any;  // expected 验证后的结果
+        actionResult?: any;    // action 执行的结果
+    }> = new Map();
     private logger?: any; // Logger 类型，避免循环依赖
 
     setLogger(logger: any): void {
@@ -507,12 +511,35 @@ export class TaskRepository {
     }
 
     // 任务结果管理
-    setTaskResult(taskKey: string, data: any): void {
-        this.taskResults.set(taskKey, data);
+    // 修改 setTaskResult 方法，支持分别设置 expected 和 action 结果
+    setTaskResult(taskKey: string, data: any, type: 'expected' | 'action' = 'expected'): void {
+        const existing = this.taskResults.get(taskKey) || {};
+        if (type === 'expected') {
+            existing.expectedResult = data;
+        } else {
+            existing.actionResult = data;
+        }
+        this.taskResults.set(taskKey, existing);
     }
 
+    // 修改 getTaskResult 方法，返回完整结果或仅 expected 结果（向后兼容）
     getTaskResult(taskKey: string): any {
-        return this.taskResults.get(taskKey);
+        const result = this.taskResults.get(taskKey);
+        // 向后兼容：如果只有 expectedResult，直接返回
+        if (result && !result.actionResult) {
+            return result.expectedResult;
+        }
+        return result;
+    }
+
+    // 新增：获取任务的 expected 结果
+    getTaskExpectedResult(taskKey: string): any {
+        return this.taskResults.get(taskKey)?.expectedResult;
+    }
+
+    // 新增：获取任务的 action 结果
+    getTaskActionResult(taskKey: string): any {
+        return this.taskResults.get(taskKey)?.actionResult;
     }
 
     hasTaskResult(taskKey: string): boolean {
@@ -523,11 +550,19 @@ export class TaskRepository {
         return new Map(this.taskResults);
     }
 
+    // 修改 getAllTaskResultsAsRecord，保持向后兼容
     getAllTaskResultsAsRecord(): Record<string, any> {
         const record: Record<string, any> = {};
         this.taskResults.forEach((taskResult, taskKey) => {
-            // 直接以 taskKey 作为 namespace，保持原始结构
-            record[taskKey] = taskResult;
+            // 向后兼容：优先返回 expectedResult，如果没有则返回完整对象
+            if (taskResult.expectedResult !== undefined && taskResult.actionResult === undefined) {
+                record[taskKey] = taskResult.expectedResult;
+            } else if (taskResult.expectedResult !== undefined) {
+                // 如果两者都有，返回 expectedResult（保持现有行为）
+                record[taskKey] = taskResult.expectedResult;
+            } else {
+                record[taskKey] = taskResult;
+            }
         });
         return record;
     }
@@ -562,5 +597,40 @@ export class TaskRepository {
         }
 
         return current;
+    }
+
+    // 新增快照相关方法
+    createSnapshot(runId: string, currentTaskKey: string, toolName: string): TaskSnapshot {
+        const taskStates: Record<string, TaskStateEnum> = {};
+        for (const [key, task] of this.taskMap) {
+            taskStates[key] = task.getCurrentState().state;
+        }
+
+        // 直接序列化完整的 taskResults（包含 expected 和 action）
+        return {
+            runId,
+            timestamp: Date.now(),
+            currentTaskKey,
+            toolName,
+            taskStates,
+            taskResults: Object.fromEntries(this.taskResults)
+        };
+    }
+
+    // 从快照恢复状态
+    restoreFromSnapshot(snapshot: TaskSnapshot): void {
+        // 恢复任务状态
+        for (const [taskKey, state] of Object.entries(snapshot.taskStates)) {
+            const task = this.taskMap.get(taskKey);
+            if (task) {
+                task.transitionTo(state);
+            }
+        }
+
+        // 恢复任务结果（包含 expected 和 action）
+        this.taskResults.clear();
+        for (const [key, value] of Object.entries(snapshot.taskResults)) {
+            this.taskResults.set(key, value);
+        }
     }
 }
