@@ -41,7 +41,7 @@ export interface ActionInput {
     action: ACTION_TYPE;
     task?: string;
     result?: string;
-    runId?: string;  // 执行会话 ID，用于恢复快照
+    processId?: string;  // 工作流进程 ID，用于快照管理
     [key: string]: any;
 }
 
@@ -91,7 +91,7 @@ export interface SnapshotConfig {
 
 // 任务快照结构
 export interface TaskSnapshot {
-    runId: string;
+    processId: string;      // 工作流进程 ID
     timestamp: number;  // 快照创建时间
     currentTaskKey: string;  // 当前完成的任务
     toolName: string;  // 工具名称

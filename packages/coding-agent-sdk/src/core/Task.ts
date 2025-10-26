@@ -600,7 +600,7 @@ export class TaskRepository {
     }
 
     // 新增快照相关方法
-    createSnapshot(runId: string, currentTaskKey: string, toolName: string): TaskSnapshot {
+    createSnapshot(processId: string, currentTaskKey: string, toolName: string): TaskSnapshot {
         const taskStates: Record<string, TaskStateEnum> = {};
         for (const [key, task] of this.taskMap) {
             taskStates[key] = task.getCurrentState().state;
@@ -608,7 +608,7 @@ export class TaskRepository {
 
         // 直接序列化完整的 taskResults（包含 expected 和 action）
         return {
-            runId,
+            processId,
             timestamp: Date.now(),
             currentTaskKey,
             toolName,

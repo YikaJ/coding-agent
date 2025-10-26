@@ -263,9 +263,11 @@ describe('TaskExecutor with Memory', () => {
       const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
       
       // Mock the snapshot service
-      const mockSaveSnapshot = jest.fn().mockResolvedValue(undefined);
+      const mockSaveSnapshot = jest.fn().mockResolvedValue('/path/to/snapshot.json');
+      const mockArchiveSnapshot = jest.fn().mockResolvedValue(undefined);
       (executor as any).snapshotService = {
-        saveSnapshot: mockSaveSnapshot
+        saveSnapshot: mockSaveSnapshot,
+        archiveSnapshot: mockArchiveSnapshot
       };
 
       // Execute and validate task
@@ -279,13 +281,15 @@ describe('TaskExecutor with Memory', () => {
       expect(validation.success).toBe(true);
       expect(mockSaveSnapshot).toHaveBeenCalledWith(
         expect.objectContaining({
-          runId: 'test_run_123',
+          processId: 'test_run_123',
           currentTaskKey: 'test_task',
           toolName: 'test_tool',
           taskStates: expect.any(Object),
           taskResults: expect.any(Object)
         })
       );
+      // 工作流完成后应该调用归档
+      expect(mockArchiveSnapshot).toHaveBeenCalledWith('test_run_123', 'test_tool');
     });
 
     test('should not save snapshot when enableSnapshot is false', async () => {
@@ -341,7 +345,6 @@ describe('TaskExecutor with Memory', () => {
       
       // Mock snapshot data
       const mockSnapshot = {
-        runId: 'test_run_123',
         timestamp: Date.now(),
         currentTaskKey: 'task1',
         toolName: 'test_tool',
@@ -383,6 +386,90 @@ describe('TaskExecutor with Memory', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('No snapshot found for this tool');
+    });
+
+    test('should save snapshot and return filepath in validateResult when processId is provided', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'test_task',
+          desc: 'Test task',
+          instruction: 'Test instruction',
+          expected: z.object({ result: z.string() })
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      
+      const mockSaveSnapshot = jest.fn().mockResolvedValue('/path/to/snapshot.json');
+      const mockArchiveSnapshot = jest.fn().mockResolvedValue(undefined);
+      (executor as any).snapshotService = {
+        saveSnapshot: mockSaveSnapshot,
+        archiveSnapshot: mockArchiveSnapshot
+      };
+
+      // Execute task first
+      await executor.executeTask('test_task', 'test_process_123');
+      
+      // Validate result with processId
+      const validation = await executor.validateResult(
+        'test_task',
+        JSON.stringify({ result: 'test' }),
+        'test_process_123'
+      );
+
+      expect(validation.success).toBe(true);
+      expect(validation.snapshotFilePath).toBe('/path/to/snapshot.json');
+      expect(mockSaveSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          processId: 'test_process_123',
+          currentTaskKey: 'test_task',
+          toolName: 'test_tool'
+        })
+      );
+    });
+
+    test('should save snapshot even when task requires approval', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'approval_task',
+          desc: 'Task requiring approval',
+          instruction: 'Test instruction',
+          expected: z.object({ result: z.string() }),
+          needApprove: true  // Task requires approval
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      
+      const mockSaveSnapshot = jest.fn().mockResolvedValue('/path/to/snapshot.json');
+      const mockArchiveSnapshot = jest.fn().mockResolvedValue(undefined);
+      (executor as any).snapshotService = {
+        saveSnapshot: mockSaveSnapshot,
+        archiveSnapshot: mockArchiveSnapshot
+      };
+
+      // Execute task first
+      await executor.executeTask('approval_task', 'test_process_123');
+      
+      // Validate result with processId
+      const validation = await executor.validateResult(
+        'approval_task',
+        JSON.stringify({ result: 'test' }),
+        'test_process_123'
+      );
+
+      expect(validation.success).toBe(true);
+      expect(validation.needsApproval).toBe(true);
+      expect(validation.snapshotFilePath).toBe('/path/to/snapshot.json');
+      expect(mockSaveSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          processId: 'test_process_123',
+          currentTaskKey: 'approval_task',
+          toolName: 'test_tool'
+        })
+      );
     });
   });
 });

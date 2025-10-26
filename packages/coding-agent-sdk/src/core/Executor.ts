@@ -99,7 +99,7 @@ export class TaskExecutor {
         this.toolName = toolName || 'unknown';
     }
 
-    async executeTask(taskKey?: string, runId?: string | null): Promise<TaskResult> {
+    async executeTask(taskKey?: string, processId?: string | null): Promise<TaskResult> {
         try {
             // 获取任务
             const task = taskKey 
@@ -118,10 +118,10 @@ export class TaskExecutor {
 
             // 加载 memory
             const useMemoryKeys = task.getUseMemory(expectedParams);
-            await this.logger.sdkLog(`Task ${task.key} useMemory: ${JSON.stringify(useMemoryKeys)}, runId=${runId}`);
-            if (useMemoryKeys.length > 0 && runId) {
+            await this.logger.sdkLog(`Task ${task.key} useMemory: ${JSON.stringify(useMemoryKeys)}, processId=${processId}`);
+            if (useMemoryKeys.length > 0 && processId) {
                 await this.logger.sdkLog(`Loading memories for task ${task.key}...`);
-                const memories = await this.memoryService.loadMemories(useMemoryKeys, runId);
+                const memories = await this.memoryService.loadMemories(useMemoryKeys, processId);
                 await this.logger.sdkLog(`Loaded ${Object.keys(memories).length} memories: ${Object.keys(memories).join(', ')}`);
                 expectedParams._memory = memories;
             }
@@ -184,7 +184,7 @@ export class TaskExecutor {
         }
     }
 
-    async validateResult(taskKey: string, result: string, runId?: string | null): Promise<any> {
+    async validateResult(taskKey: string, result: string, processId?: string | null): Promise<any> {
         const task = this.taskRepository.findByKey(taskKey);
         if (!task) {
             throw new Error(`Task not found: ${taskKey}`);
@@ -201,17 +201,32 @@ export class TaskExecutor {
                 this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.COMPLETED);
                 
                 // 写入 memory（任务完全完成后）
-                await this.logger.sdkLog(`Task ${taskKey}: shouldSaveMemory=${task.shouldSaveMemory()}, runId=${runId}, memoryType=${task.getMemoryType()}`);
-                if (task.shouldSaveMemory() && runId) {
+                await this.logger.sdkLog(`Task ${taskKey}: shouldSaveMemory=${task.shouldSaveMemory()}, processId=${processId}, memoryType=${task.getMemoryType()}`);
+                if (task.shouldSaveMemory() && processId) {
                     await this.logger.sdkLog(`Writing memory for task ${taskKey}...`);
-                    await this.writeTaskMemory(task, validationResult.data, runId);
+                    await this.writeTaskMemory(task, validationResult.data, processId);
                     await this.logger.sdkLog(`Memory written successfully for task ${taskKey}`);
                 }
+            }
 
-                // 保存快照（新增）
-                if (this.shouldSaveSnapshot(task) && runId) {
-                    await this.saveSnapshot(runId, taskKey);
+            // 保存快照（无论是否需要审批，只要验证通过就保存）
+            let snapshotFilePath: string | null = null;
+            const shouldSave = this.shouldSaveSnapshot(task);
+            await this.logger.sdkLog(`Snapshot check: shouldSave=${shouldSave}, processId=${processId}, task=${taskKey}`);
+            
+            if (shouldSave && processId) {
+                await this.logger.sdkLog(`Attempting to save snapshot for task=${taskKey}`);
+                snapshotFilePath = await this.saveSnapshot(processId, taskKey);
+                await this.logger.sdkLog(`Snapshot saved: ${snapshotFilePath}`);
+                
+                // 检测工作流是否完成，触发归档
+                const stats = this.taskRepository.getStatistics();
+                if (stats.completed === stats.total && stats.total > 0) {
+                    await this.logger.sdkLog(`Workflow completed, archiving snapshot`);
+                    await this.snapshotService.archiveSnapshot(processId, this.toolName);
                 }
+            } else {
+                await this.logger.sdkLog(`Snapshot not saved: shouldSave=${shouldSave}, processId=${processId}`);
             }
 
             // 获取下一个任务信息
@@ -225,7 +240,8 @@ export class TaskExecutor {
                     key: nextTask.key, 
                     desc: nextTask.getDescription(this.taskRepository.getAllTaskResultsAsRecord())
                 } : null,
-                needsApproval: task.requiresApproval()
+                needsApproval: task.requiresApproval(),
+                snapshotFilePath: snapshotFilePath
             };
         } else {
             return {
@@ -276,9 +292,9 @@ export class TaskExecutor {
      * 写入任务 memory
      * @param task 任务对象
      * @param data 验证通过的数据
-     * @param runId 执行会话 ID
+     * @param processId 工作流进程 ID
      */
-    private async writeTaskMemory(task: Task, data: any, runId: string): Promise<void> {
+    private async writeTaskMemory(task: Task, data: any, processId: string): Promise<void> {
         try {
             const memoryType = task.getMemoryType();
             
@@ -304,8 +320,8 @@ export class TaskExecutor {
                 prompt: this.promptBuilder.build(task, expectedParams)
             };
 
-            await this.logger.sdkLog(`Calling memoryService.writeMemory with runId=${runId}`);
-            await this.memoryService.writeMemory(memoryContent, runId);
+            await this.logger.sdkLog(`Calling memoryService.writeMemory with processId=${processId}`);
+            await this.memoryService.writeMemory(memoryContent, processId);
             await this.logger.sdkLog(`memoryService.writeMemory completed`);
         } catch (error) {
             await this.logger.sdkLog(`Failed to write memory for task ${task.key}: ${error instanceof Error ? error.message : String(error)}`);
@@ -327,19 +343,21 @@ export class TaskExecutor {
     }
 
     // 新增：保存快照
-    private async saveSnapshot(runId: string, currentTaskKey: string): Promise<void> {
+    private async saveSnapshot(processId: string, currentTaskKey: string): Promise<string | null> {
         try {
             await this.logger.sdkLog(`Saving snapshot for tool=${this.toolName}, task=${currentTaskKey}`);
-            const snapshot = this.taskRepository.createSnapshot(runId, currentTaskKey, this.toolName);
-            await this.snapshotService.saveSnapshot(snapshot);
+            const snapshot = this.taskRepository.createSnapshot(processId, currentTaskKey, this.toolName);
+            const snapshotPath = await this.snapshotService.saveSnapshot(snapshot);
             await this.logger.sdkLog(`Snapshot saved successfully`);
+            return snapshotPath;
         } catch (error) {
             await this.logger.sdkLog(`Failed to save snapshot: ${error instanceof Error ? error.message : String(error)}`);
+            return null;
         }
     }
 
     // 新增：从快照恢复
-    async resumeFromSnapshot(runId: string): Promise<{ success: boolean; currentTask?: string; error?: string }> {
+    async resumeFromSnapshot(processId: string): Promise<{ success: boolean; currentTask?: string; error?: string }> {
         try {
             await this.logger.sdkLog(`Attempting to resume from snapshot: tool=${this.toolName}`);
             

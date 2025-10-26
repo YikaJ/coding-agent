@@ -15,7 +15,7 @@ export class CodingAgent {
     private executor: TaskExecutor;
     private taskRepository: TaskRepository;
     private promptBuilder: PromptBuilder;
-    private currentRunId: string | null = null;
+    private currentProcessId: string | null = null;
     private logger: Logger;
 
     constructor(name: string, options?: { verbose?: boolean }) {
@@ -94,8 +94,8 @@ export class CodingAgent {
                 .describe(PromptBuilder.PARAM_DESCRIPTIONS.RESULT)
                 .optional(),
             
-            runId: z.string()
-                .describe('执行会话 ID，用于恢复快照')
+            processId: z.string()
+                .describe('工作流进程 ID，用于快照管理')
                 .optional(),
         };
     }
@@ -105,46 +105,46 @@ export class CodingAgent {
      */
     async execute(input: ActionInput): Promise<string> {
         try {
-            // 首次 execute_task 时生成 runId
-            if (input.action === ACTION_TYPE.EXECUTE_TASK && !this.currentRunId) {
-                this.currentRunId = `${Date.now()}`;
-                this.logger.info(`New execution started, runId: ${this.currentRunId}`);
-                await this.logger.sdkLog(`Generated new runId: ${this.currentRunId}`);
+            // 首次 execute_task 时生成 processId
+            if (input.action === ACTION_TYPE.EXECUTE_TASK && !this.currentProcessId) {
+                this.currentProcessId = `${Date.now()}`;
+                this.logger.info(`New execution started, processId: ${this.currentProcessId}`);
+                await this.logger.sdkLog(`Generated new processId: ${this.currentProcessId}`);
             }
 
-            await this.logger.sdkLog(`Executing action: ${input.action}, currentRunId: ${this.currentRunId}`);
+            await this.logger.sdkLog(`Executing action: ${input.action}, currentProcessId: ${this.currentProcessId}`);
 
             let result: any;
 
             switch (input.action) {
                 case ACTION_TYPE.EXECUTE_TASK:
-                    result = await this.executor.executeTask(input.task, this.currentRunId);
+                    result = await this.executor.executeTask(input.task, this.currentProcessId);
                     break;
                     
                 case ACTION_TYPE.SUBMIT_AND_NEXT:
                     if (!input.task || !input.result) {
                         throw new Error('Task and result are required for submit and next');
                     }
-                    await this.logger.sdkLog(`Submitting and getting next for task: ${input.task} with runId: ${this.currentRunId}`);
-                    result = await this.executor.validateResult(input.task, input.result, this.currentRunId);
+                    await this.logger.sdkLog(`Submitting and getting next for task: ${input.task} with processId: ${this.currentProcessId}`);
+                    result = await this.executor.validateResult(input.task, input.result, this.currentProcessId);
                     break;
                     
                 case ACTION_TYPE.GET_STATUS:
                     result = this.executor.getStatus();
-                    // 添加 runId 信息
-                    result.currentRunId = this.currentRunId;
+                    // 添加 processId 信息
+                    result.currentProcessId = this.currentProcessId;
                     break;
                     
                 case ACTION_TYPE.RESUME_FROM_SNAPSHOT:
-                    if (!input.runId) {
-                        throw new Error('runId is required for resume_from_snapshot');
+                    if (!input.processId) {
+                        throw new Error('processId is required for resume_from_snapshot');
                     }
-                    await this.logger.sdkLog(`Resuming from snapshot: ${input.runId}`);
-                    result = await this.executor.resumeFromSnapshot(input.runId);
+                    await this.logger.sdkLog(`Resuming from snapshot: ${input.processId}`);
+                    result = await this.executor.resumeFromSnapshot(input.processId);
                     
-                    // 如果恢复成功，更新 currentRunId
+                    // 如果恢复成功，更新 currentProcessId
                     if (result.success) {
-                        this.currentRunId = input.runId;
+                        this.currentProcessId = input.processId;
                     }
                     break;
                     
@@ -152,12 +152,12 @@ export class CodingAgent {
                     throw new Error(`Unknown action: ${input.action}`);
             }
 
-            // 检查是否所有任务都已完成，如果是则重置 runId
-            if (this.currentRunId) {
+            // 检查是否所有任务都已完成，如果是则重置 processId
+            if (this.currentProcessId) {
                 const status = this.executor.getStatus();
                 if (status.statistics.total > 0 && 
                     status.statistics.completed === status.statistics.total) {
-                    this.currentRunId = null;
+                    this.currentProcessId = null;
                 }
             }
 
@@ -207,10 +207,10 @@ export class CodingAgent {
     }
 
     /**
-     * 获取当前执行的 runId
+     * 获取当前执行的 processId
      */
-    getCurrentRunId(): string | null {
-        return this.currentRunId;
+    getCurrentProcessId(): string | null {
+        return this.currentProcessId;
     }
 
     /**

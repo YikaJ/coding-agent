@@ -19,11 +19,11 @@ export class MemoryService {
     /**
      * 写入 memory 文件
      * @param content Memory 内容
-     * @param runId 执行会话 ID
+     * @param processId 工作流进程 ID
      */
-    async writeMemory(content: MemoryContent, runId: string): Promise<void> {
+    async writeMemory(content: MemoryContent, processId: string): Promise<void> {
         try {
-            await this.logger.sdkLog(`MemoryService.writeMemory called: taskKey=${content.taskKey}, runId=${runId}`);
+            await this.logger.sdkLog(`MemoryService.writeMemory called: taskKey=${content.taskKey}, processId=${processId}`);
             await this.logger.sdkLog(`Current working directory: ${process.cwd()}`);
             
             // 确保目录存在
@@ -31,7 +31,7 @@ export class MemoryService {
             await this.logger.sdkLog(`Directory ensured: ${this.memoryDir}`);
 
             // 生成文件名
-            const filename = `${content.taskKey}_${runId}.md`;
+            const filename = `${content.taskKey}_${processId}.md`;
             const filepath = join(this.memoryDir, filename);
             await this.logger.sdkLog(`Target filepath: ${filepath}`);
 
@@ -51,15 +51,15 @@ export class MemoryService {
     /**
      * 加载指定任务的 memory 文件
      * @param taskKeys 任务 key 列表
-     * @param runId 执行会话 ID
+     * @param processId 工作流进程 ID
      * @returns Memory 内容的映射
      */
-    async loadMemories(taskKeys: string[], runId: string): Promise<Record<string, MemoryContent>> {
+    async loadMemories(taskKeys: string[], processId: string): Promise<Record<string, MemoryContent>> {
         const memories: Record<string, MemoryContent> = {};
 
         for (const taskKey of taskKeys) {
             try {
-                const filename = `${taskKey}_${runId}.md`;
+                const filename = `${taskKey}_${processId}.md`;
                 const filepath = join(this.memoryDir, filename);
 
                 // 读取文件

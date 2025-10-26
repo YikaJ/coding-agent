@@ -2510,7 +2510,7 @@ agent.setTaskList([
 // 恢复执行
 const result = await agent.execute({
   action: ACTION_TYPE.RESUME_FROM_SNAPSHOT,
-  runId: 'your_run_id'  // 原始执行的 runId
+  processId: 'your_process_id'  // 原始执行的 processId（可选）
 });
 
 // 返回结果
@@ -2521,31 +2521,81 @@ const result = await agent.execute({
 }
 ```
 
+**注意**：如果不指定 `processId`，SDK 会自动查找最新的快照（优先查找 `_inprogress` 文件）。
+
+### 获取快照文件路径
+
+每次任务完成后，SDK 会在 `submit_and_next` 的返回值中包含快照文件路径：
+
+```typescript
+// 执行任务并提交结果
+const result = await agent.execute({
+  action: ACTION_TYPE.SUBMIT_AND_NEXT,
+  task: 'task_key',
+  result: JSON.stringify({ data: 'result' })
+});
+
+// 返回结果包含快照文件路径
+{
+  "success": true,
+  "currentTask": "task_key",
+  "validation": { ... },
+  "nextTask": { ... },
+  "needsApproval": false,
+  "snapshotFilePath": "/path/to/.coding-agent/snapshots/toolName_1234567890_inprogress.json"  // 快照文件路径
+}
+```
+
+**使用场景：**
+- 记录快照位置，方便后续恢复
+- 手动查看快照内容
+- 备份快照文件
+
 ### 快照文件的存储位置和命名
 
-快照文件存储在项目根目录的 `.coding-agent/snapshots/` 目录下，使用可读的时间格式命名：
+快照文件存储在项目根目录的 `.coding-agent/snapshots/` 目录下：
 
 ```
 .coding-agent/
 ├── snapshots/
-│   ├── 20251026143000_create_tool.json  # 可读的时间格式
-│   ├── 20251026143100_create_tool.json
-│   └── 20251026143200_debug_tool.json
+│   ├── toolName_1234567890_inprogress.json  # 进行中的工作流
+│   ├── toolName_1234567891_inprogress.json  # 另一个进行中的工作流
+│   ├── toolName_1234567888.json             # 已完成的工作流
+│   └── toolName_1234567887.json
 ├── memories/               # 任务记忆文件
 └── debug.log              # 调试日志
 ```
 
-**文件命名格式：** `{YYYYMMDDHHmmss}_{toolName}.json`
+### 快照文件命名规则
 
-- `YYYYMMDDHHmmss`: 可读的时间格式（如 `20251026143000` = 2025年10月26日 14:30:00）
+**进行中的工作流**：
+- 文件名：`{toolName}_{processId}_inprogress.json`
+- 工作流期间持续更新此文件
+
+**已完成的工作流**：
+- 文件名：`{toolName}_{processId}.json`
+- 工作流完成时自动归档（移除 `_inprogress` 后缀）
+
+**参数说明**：
 - `toolName`: 工具名称（从 `CodingAgent` 构造函数的 `name` 参数获取）
+- `processId`: 工作流进程 ID（工作流开始时生成的时间戳）
 
-### 快照自动清理机制
+### 快照清理机制
 
-SDK 在每次保存快照时自动清理：
-- 删除超过 30 分钟的快照文件
-- 保留最近 3 个快照作为兜底保护（即使超过 30 分钟）
+SDK 自动管理快照文件：
+
+**进行中的快照（`_inprogress`）**：
+- 永久保留，不会被自动清理
+- 即使中断，也可以通过快照恢复工作流
+
+**已完成的快照**：
+- 保留最近 3 个快照（即使超过 30 分钟也会保留）
+- 删除超过 30 分钟的旧快照
 - 按工具名称分组清理（只清理同一工具的快照）
+
+**清理时机**：
+- 每次保存快照时自动触发清理
+- 工作流完成归档快照后也会触发清理
 
 ### 快照恢复的完整示例
 
