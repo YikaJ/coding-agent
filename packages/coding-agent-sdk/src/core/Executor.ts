@@ -218,19 +218,18 @@ export class TaskExecutor {
                 await this.logger.sdkLog(`Attempting to save snapshot for task=${taskKey}`);
                 snapshotFilePath = await this.saveSnapshot(processId, taskKey);
                 await this.logger.sdkLog(`Snapshot saved: ${snapshotFilePath}`);
-                
-                // 检测工作流是否完成，触发归档
-                const stats = this.taskRepository.getStatistics();
-                if (stats.completed === stats.total && stats.total > 0) {
-                    await this.logger.sdkLog(`Workflow completed, archiving snapshot`);
-                    await this.snapshotService.archiveSnapshot(processId, this.toolName);
-                }
             } else {
                 await this.logger.sdkLog(`Snapshot not saved: shouldSave=${shouldSave}, processId=${processId}`);
             }
 
             // 获取下一个任务信息
             const nextTask = this.taskRepository.getNextTask(taskKey, this.taskRepository.getAllTaskResultsAsRecord());
+            
+            // 检测工作流是否完成（没有下一个任务时），触发归档
+            if (snapshotFilePath && !nextTask && processId) {
+                await this.logger.sdkLog(`Workflow completed (no next task), archiving snapshot`);
+                await this.snapshotService.archiveSnapshot(processId, this.toolName);
+            }
             
             return {
                 success: true,

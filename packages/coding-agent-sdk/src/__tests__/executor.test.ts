@@ -292,6 +292,42 @@ describe('TaskExecutor with Memory', () => {
       expect(mockArchiveSnapshot).toHaveBeenCalledWith('test_run_123', 'test_tool');
     });
 
+    test('should archive snapshot when no next task (workflow completed)', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'final_task',
+          desc: 'Final task',
+          instruction: 'Final task instruction',
+          expected: z.object({ result: z.string() }),
+          nextTask: null // 明确指定没有下一个任务
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      
+      const mockSaveSnapshot = jest.fn().mockResolvedValue('/path/to/snapshot.json');
+      const mockArchiveSnapshot = jest.fn().mockResolvedValue(undefined);
+      (executor as any).snapshotService = {
+        saveSnapshot: mockSaveSnapshot,
+        archiveSnapshot: mockArchiveSnapshot
+      };
+
+      // Execute final task
+      await executor.executeTask('final_task', 'test_run_123');
+      const validation = await executor.validateResult(
+        'final_task',
+        JSON.stringify({ result: 'final' }),
+        'test_run_123'
+      );
+
+      expect(validation.success).toBe(true);
+      expect(validation.nextTask).toBeNull();
+      
+      // 应该调用归档（因为没有下一个任务）
+      expect(mockArchiveSnapshot).toHaveBeenCalledWith('test_run_123', 'test_tool');
+    });
+
     test('should not save snapshot when enableSnapshot is false', async () => {
       const repo = new TaskRepository();
       repo.saveAll([
