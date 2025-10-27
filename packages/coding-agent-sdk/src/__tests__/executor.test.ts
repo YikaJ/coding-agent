@@ -723,6 +723,55 @@ describe('TaskExecutor with Memory', () => {
       expect(task1State).toBe('completed');
       expect(task2State).toBe('completed');
     });
+
+    test('should filter out PENDING states and empty results in snapshot', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'pending_task',
+          desc: 'Pending task',
+          expected: z.object({ data: z.string() })
+        },
+        {
+          key: 'completed_task',
+          desc: 'Completed task',
+          expected: z.object({ data: z.string() })
+        },
+        {
+          key: 'running_task',
+          desc: 'Running task',
+          expected: z.object({ data: z.string() })
+        }
+      ]);
+
+      const executor = createTestExecutor(repo, undefined, 'test_tool');
+
+      // Complete one task
+      await executor.executeTask('completed_task', 'filter_test_123');
+      await executor.validateResult('completed_task', JSON.stringify({ data: 'result' }), 'filter_test_123');
+
+      // Start but don't complete another task (it should be RUNNING)
+      await executor.executeTask('running_task', 'filter_test_123');
+
+      // Create snapshot manually
+      const snapshot = repo.createSnapshot('filter_test_123', 'completed_task', 'test_tool');
+
+      // PENDING task should not be in snapshot
+      expect(snapshot.taskStates).not.toHaveProperty('pending_task');
+      
+      // COMPLETED task should be in snapshot
+      expect(snapshot.taskStates).toHaveProperty('completed_task');
+      expect(snapshot.taskStates['completed_task']).toBe(TaskStateEnum.COMPLETED);
+
+      // RUNNING task should be in snapshot
+      expect(snapshot.taskStates).toHaveProperty('running_task');
+      expect(snapshot.taskStates['running_task']).toBe(TaskStateEnum.RUNNING);
+
+      // Only completed_task should have results (since it was validated)
+      expect(snapshot.taskResults).toHaveProperty('completed_task');
+      expect(snapshot.taskResults['completed_task']).toHaveProperty('expectedResult');
+      expect(snapshot.taskResults['completed_task'].expectedResult).toEqual({ data: 'result' });
+    });
   });
 });
 

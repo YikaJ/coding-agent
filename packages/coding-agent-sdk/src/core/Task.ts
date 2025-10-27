@@ -601,19 +601,30 @@ export class TaskRepository {
 
     // 新增快照相关方法
     createSnapshot(processId: string, currentTaskKey: string, toolName: string): TaskSnapshot {
+        // 1. 过滤 taskStates: 只保留非 PENDING 状态
         const taskStates: Record<string, TaskStateEnum> = {};
         for (const [key, task] of this.taskMap) {
-            taskStates[key] = task.getCurrentState().state;
+            const state = task.getCurrentState().state;
+            if (state !== TaskStateEnum.PENDING) {
+                taskStates[key] = state;
+            }
         }
 
-        // 直接序列化完整的 taskResults（包含 expected 和 action）
+        // 2. 过滤 taskResults: 只保留有内容的结果
+        const filteredResults: Record<string, any> = {};
+        for (const [key, result] of this.taskResults) {
+            if (result.expectedResult !== undefined || result.actionResult !== undefined) {
+                filteredResults[key] = result;
+            }
+        }
+
         return {
             processId,
             timestamp: Date.now(),
             currentTaskKey,
             toolName,
             taskStates,
-            taskResults: Object.fromEntries(this.taskResults)
+            taskResults: filteredResults
         };
     }
 
