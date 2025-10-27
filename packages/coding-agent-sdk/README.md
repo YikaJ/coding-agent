@@ -2481,10 +2481,10 @@ SDK 会在以下时机自动保存快照：
 - 任务配置了 `action` 且执行成功
 - 工作流有有效的 `processId`（进程 ID）
 
-**快照包含的完整信息：**
-- 所有任务的状态（pending/running/completed/failed）
+**快照包含的部分信息：**
+- 已执行任务的状态（只包含 running/completed/failed，排除 pending）
 - 所有已完成任务的 `expected` 验证结果
-- 所有已完成任务的 `action` 执行结果  
+- 所有已完成任务的 `action` 执行结果
 - 当前执行到的任务位置（下一个要执行的任务）
 - 执行会话 ID（runId）
 - 工具名称（toolName）
@@ -2523,6 +2523,32 @@ SDK 会在以下时机自动保存快照：
 **参数说明**：
 - `toolName`: 工具名称（从 `CodingAgent` 构造函数的 `name` 参数获取）
 - `processId`: 工作流进程 ID（格式：`YYYYMMDDHHmmss_xxx`）
+
+**快照文件内容示例**：
+
+```json
+{
+  "processId": "20251027111538_abc",
+  "timestamp": 1730001338000,
+  "currentTaskKey": "generate_content",
+  "toolName": "content_generator",
+  "taskStates": {
+    "collect_requirements": "completed",
+    "generate_content": "running"
+  },
+  "taskResults": {
+    "collect_requirements": {
+      "expectedResult": {
+        "topic": "AI 工作流",
+        "style": "formal",
+        "length": 2000
+      }
+    }
+  }
+}
+```
+
+> **说明**：快照经过优化，只保留已执行任务的状态和有效结果，让用户能快速关注到关键信息。
 
 ### 快照清理机制
 
