@@ -5,6 +5,7 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 import { MemoryService } from './MemoryService.js';
 import { Logger } from './Logger.js';
 import { SnapshotService } from './SnapshotService.js';
+import dayjs from 'dayjs'; // dayjs 插件已在 utils.ts 统一初始化
 
 /**
  * 验证服务
@@ -240,8 +241,7 @@ export class TaskExecutor {
                     key: nextTask.key, 
                     desc: nextTask.getDescription(this.taskRepository.getAllTaskResultsAsRecord())
                 } : null,
-                needsApproval: task.requiresApproval(),
-                snapshotFilePath: snapshotFilePath
+                needsApproval: task.requiresApproval()
             };
         } else {
             return {
@@ -310,7 +310,7 @@ export class TaskExecutor {
             const memoryContent: MemoryContent = {
                 taskKey: task.key,
                 description: task.getDescription(expectedParams),
-                executedAt: new Date().toISOString(),
+                executedAt: dayjs().tz('Asia/Shanghai').toISOString(),
                 status: 'completed',
                 context: expectedParams,
                 instruction: task.getInstruction(expectedParams),

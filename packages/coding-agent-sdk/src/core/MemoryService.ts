@@ -3,6 +3,7 @@ import { join, dirname } from 'path';
 import { MemoryContent } from './types.js';
 import { Logger } from './Logger.js';
 import { getSafeWorkingDir } from './utils.js';
+import { FileLifecycleManager } from './FileLifecycleManager.js';
 
 /**
  * Memory 服务 - 负责任务记忆的文件读写
@@ -43,6 +44,9 @@ export class MemoryService {
             // 写入文件
             await fs.writeFile(filepath, markdown, 'utf-8');
             await this.logger.sdkLog(`Memory file written: ${filepath}`);
+            
+            // 自动清理过期的 memory 文件
+            await this.cleanupExpiredMemories();
         } catch (error) {
             await this.logger.sdkLog(`ERROR writing memory for task ${content.taskKey}: ${error instanceof Error ? error.message : String(error)}`);
             // 不抛出错误，避免阻塞任务执行
@@ -258,6 +262,23 @@ ${content.prompt}
         } catch {
             // 目录不存在，创建它
             await fs.mkdir(this.memoryDir, { recursive: true });
+        }
+    }
+
+    /**
+     * 清理过期的 memory 文件
+     */
+    private async cleanupExpiredMemories(): Promise<void> {
+        try {
+            const lifecycleManager = new FileLifecycleManager(this.logger);
+            
+            // 清理配置: 30天过期，最少保留3个
+            await lifecycleManager.cleanup(this.memoryDir, '_', {
+                retentionDays: 30,
+                minKeepCount: 3
+            });
+        } catch (error) {
+            await this.logger.sdkLog(`Failed to cleanup expired memories: ${error}`);
         }
     }
 

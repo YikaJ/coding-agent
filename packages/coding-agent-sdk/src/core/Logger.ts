@@ -1,12 +1,8 @@
 import { promises as fs } from 'fs';
 import { join } from 'path';
 import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc.js';
-import timezone from 'dayjs/plugin/timezone.js';
 import { getSafeWorkingDir } from './utils.js';
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
+import { FileLifecycleManager } from './FileLifecycleManager.js';
 
 /**
  * 文件日志器 - 用于调试 MCP 工具
@@ -177,37 +173,13 @@ export class Logger {
             return;
         }
 
-        try {
-            const files = await fs.readdir(this.logDir);
-            const logPattern = `${this.toolName}_`;
-            const logs = files
-                .filter(file => file.startsWith(logPattern) && file.endsWith('.log'))
-                .map(file => ({
-                    filename: file,
-                    path: join(this.logDir, file),
-                    processId: file.replace(logPattern, '').replace('.log', '')
-                }))
-                .sort((a, b) => b.processId.localeCompare(a.processId)); // 按 processId 降序
-            
-            const now = Date.now();
-            const thirtyMinutesAgo = now - 30 * 60 * 1000;
-            
-            // 保留最新的 3 个
-            const logsToCheck = logs.slice(3);
-            
-            for (const log of logsToCheck) {
-                const logTimestamp = parseInt(log.processId);
-                if (!isNaN(logTimestamp) && logTimestamp < thirtyMinutesAgo) {
-                    try {
-                        await fs.unlink(log.path);
-                    } catch (error) {
-                        // 删除失败，忽略
-                    }
-                }
-            }
-        } catch (error) {
-            // 清理失败不影响主流程
-        }
+        const lifecycleManager = new FileLifecycleManager(this);
+        
+        // 清理配置: 3天过期，最少保留3个
+        await lifecycleManager.cleanup(this.logDir, `${this.toolName}_`, {
+            retentionDays: 3,
+            minKeepCount: 3
+        });
     }
 
     private async ensureDirectoryExists(): Promise<void> {

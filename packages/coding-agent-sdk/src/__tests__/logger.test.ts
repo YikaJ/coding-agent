@@ -1,8 +1,10 @@
 import { Logger } from '../core/Logger.js';
 import { promises as fs } from 'fs';
+import { homedir } from 'os';
+import { join } from 'path';
 
 describe('Logger', () => {
-  const testLogDir = '.test-coding-agent/logs';
+  const testLogDir = join(homedir(), '.test-coding-agent/logs');
   let logger: Logger;
 
   beforeEach(async () => {

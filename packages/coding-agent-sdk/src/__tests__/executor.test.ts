@@ -455,7 +455,7 @@ describe('TaskExecutor with Memory', () => {
       );
 
       expect(validation.success).toBe(true);
-      expect(validation.snapshotFilePath).toBe('/path/to/snapshot.json');
+      // snapshotFilePath 字段已移除，快照功能仍然保留
       expect(mockSaveSnapshot).toHaveBeenCalledWith(
         expect.objectContaining({
           processId: 'test_process_123',
@@ -498,7 +498,7 @@ describe('TaskExecutor with Memory', () => {
 
       expect(validation.success).toBe(true);
       expect(validation.needsApproval).toBe(true);
-      expect(validation.snapshotFilePath).toBe('/path/to/snapshot.json');
+      // snapshotFilePath 字段已移除，快照功能仍然保留
       expect(mockSaveSnapshot).toHaveBeenCalledWith(
         expect.objectContaining({
           processId: 'test_process_123',

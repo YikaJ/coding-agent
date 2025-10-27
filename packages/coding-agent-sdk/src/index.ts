@@ -1,4 +1,4 @@
-// 简洁实用的导出
+// 导出
 
 // 主要 Agent 类 - 用法：new CodingAgent(name)
 export { CodingAgent } from './CodingAgent.js';

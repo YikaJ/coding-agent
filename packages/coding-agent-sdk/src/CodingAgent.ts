@@ -1,4 +1,8 @@
 import z from "zod";
+// 先导入 utils 以初始化 dayjs 插件
+import { generateProcessId, formatTimestamp } from './core/utils.js';
+import dayjs from 'dayjs';
+
 import { TaskRepository } from './core/Task.js';
 import { PromptBuilder } from './core/PromptBuilder.js';
 import { TaskExecutor, ValidationService } from './core/Executor.js';
@@ -107,7 +111,7 @@ export class CodingAgent {
         try {
             // 首次 execute_task 时生成 processId
             if (input.action === ACTION_TYPE.EXECUTE_TASK && !this.currentProcessId) {
-                this.currentProcessId = `${Date.now()}`;
+                this.currentProcessId = generateProcessId();
                 this.logger.setProcessId(this.currentProcessId);
                 this.logger.info(`New execution started, processId: ${this.currentProcessId}`);
                 await this.logger.sdkLog(`Generated new processId: ${this.currentProcessId}`);
@@ -173,7 +177,7 @@ export class CodingAgent {
                 success: false,
                 error: errorMessage,
                 action: input.action,
-                timestamp: Date.now()
+                timestamp: dayjs().tz('Asia/Shanghai').toISOString()
             };
             return JSON.stringify(errorResult, null, 2);
         }

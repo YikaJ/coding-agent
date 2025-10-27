@@ -176,49 +176,7 @@ describe('SnapshotService', () => {
         });
     });
 
-    describe('cleanupExpiredSnapshots', () => {
-        it('should preserve all _inprogress files', async () => {
-            const mockReaddir = fs.readdir as jest.MockedFunction<typeof fs.readdir>;
-            const mockUnlink = fs.unlink as jest.MockedFunction<typeof fs.unlink>;
-            
-            const now = Date.now();
-            const oldProcessId = (now - 40 * 60 * 1000); // processId is a timestamp
-            const recentProcessId1 = now - 20 * 60 * 1000; // 20 mins ago
-            const recentProcessId2 = now - 10 * 60 * 1000; // 10 mins ago
-            const recentProcessId3 = now - 5 * 60 * 1000;  // 5 mins ago
-            
-            const files = [
-                `test_tool_${oldProcessId}_inprogress.json`,  // 应该保留
-                `test_tool_${oldProcessId}.json`,              // 应该删除
-                `test_tool_${recentProcessId1}.json`,         // 在最新的3个中，应该保留
-                `test_tool_${recentProcessId2}.json`,         // 在最新的3个中，应该保留
-                `test_tool_${recentProcessId3}.json`,         // 在最新的3个中，应该保留
-            ];
-            mockReaddir.mockResolvedValue(files as any);
-            
-            await (snapshotService as any).cleanupExpiredSnapshots(testToolName);
-            
-            // 只删除已完成的快照（不包含 _inprogress，且不是最新的3个）
-            expect(mockUnlink).toHaveBeenCalledTimes(1);
-            expect(mockUnlink).toHaveBeenCalledWith(
-                expect.stringContaining(`${oldProcessId}.json`)
-            );
-            // 确保 _inprogress 文件没有被删除
-            expect(mockUnlink).not.toHaveBeenCalledWith(
-                expect.stringContaining('_inprogress.json')
-            );
-            // 确保最新的3个快照没有被删除
-            expect(mockUnlink).not.toHaveBeenCalledWith(
-                expect.stringContaining(`${recentProcessId1}.json`)
-            );
-            expect(mockUnlink).not.toHaveBeenCalledWith(
-                expect.stringContaining(`${recentProcessId2}.json`)
-            );
-            expect(mockUnlink).not.toHaveBeenCalledWith(
-                expect.stringContaining(`${recentProcessId3}.json`)
-            );
-        });
-    });
+    // cleanupExpiredSnapshots 的测试已整合到 FileLifecycleManager 的测试中
 
     describe('getSnapshotDir', () => {
         it('should return snapshot directory path', () => {

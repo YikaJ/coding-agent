@@ -13,6 +13,7 @@
 - **可审计**：每一步都能返回行动提示、期望产出、是否需要审批等信息
 - **动态配置**：支持函数式配置，实现任务间数据传递和动态内容生成
 - **持久化记忆**：Task Memory 功能，将重要任务持久化为 Markdown 文件
+- **任务快照与恢复**：自动保存任务状态，支持断点续传，应对网络中断、系统崩溃等场景
 - **测试完备**：完整的单元测试覆盖，确保代码质量
 
 ## 设计架构
@@ -2336,13 +2337,17 @@ MCP 服务运行在 STDIO 模式下，**无法通过 `console.log` 查看输出*
 - ❌ 无法看到程序运行过程
 - ❌ 难以排查问题和调试
 
-因此，CodingAgent SDK 提供了**文件日志系统**，将日志写入本地文件（`.coding-agent/debug.log`），这是调试 MCP 工具的唯一有效方式。
+因此，CodingAgent SDK 提供了**文件日志系统**，将日志写入本地文件（`.coding-agent/logs/{toolName}_{processId}.log`），这是调试 MCP 工具的唯一有效方式。
 
 ### 日志系统设计
 
 CodingAgent SDK 提供完整的文件日志系统，用于调试和问题排查。日志系统包含两个日志来源：
 - **[SDK]** - SDK 框架内部日志（自动记录）
 - **[TOOL]** - MCP 工具业务日志（开发者主动记录）
+
+**日志文件命名规则：**
+- 有 `processId` 时：`.coding-agent/logs/{toolName}_{processId}.log`
+- 没有 `processId` 时：`.coding-agent/logs/debug.log`
 
 ### 开启日志
 
@@ -2368,7 +2373,7 @@ const agent = new CodingAgent('my_mcp', { verbose: true });
 }
 ```
 
-重新加载 MCP 后，日志会自动记录到 `.coding-agent/debug.log`。
+重新加载 MCP 后，日志会自动记录到 `.coding-agent/logs/{toolName}_{processId}.log`。
 
 **检测优先级：**
 1. 构造函数 `verbose: true`（开发者显式配置）
@@ -2407,7 +2412,7 @@ agent.setTaskList([
 
 ### 日志格式
 
-日志文件（`.coding-agent/debug.log`）使用标签自动区分日志来源：
+日志文件（`.coding-agent/logs/{toolName}_{processId}.log`）使用标签自动区分日志来源：
 
 ```
 [2025-10-10T11:15:38.239Z] [SDK] Generated new runId: 1760094919115
@@ -2425,20 +2430,23 @@ agent.setTaskList([
 ### 查看和分析日志
 
 ```bash
-# 查看完整日志
-cat .coding-agent/debug.log
+# 查看完整日志（需要替换 {toolName} 和 {processId} 为实际值）
+cat .coding-agent/logs/{toolName}_{processId}.log
 
 # 实时监控（开发调试时）
-tail -f .coding-agent/debug.log
+tail -f .coding-agent/logs/{toolName}_{processId}.log
 
 # 只看 SDK 日志
-grep "\[SDK\]" .coding-agent/debug.log
+grep "\[SDK\]" .coding-agent/logs/{toolName}_{processId}.log
 
 # 只看业务日志
-grep "\[TOOL\]" .coding-agent/debug.log
+grep "\[TOOL\]" .coding-agent/logs/{toolName}_{processId}.log
 
 # 查找错误
-grep -i "error\|failed" .coding-agent/debug.log
+grep -i "error\|failed" .coding-agent/logs/{toolName}_{processId}.log
+
+# 或者查看最新日志（最新的一条）
+ls -t .coding-agent/logs/*.log | head -1 | xargs tail -f
 ```
 
 ### 日志内容
@@ -2466,62 +2474,71 @@ grep -i "error\|failed" .coding-agent/debug.log
 - 系统资源不足导致进程被杀死
 - 用户主动停止执行
 - 程序异常崩溃
+- 长时间运行的任务被超时
+- 服务重启或部署更新
 
-任务快照功能允许在任务中断后，从最近的检查点恢复执行，避免重新开始整个流程。
+**任务快照的核心价值：**
+- 🎯 **断点续传**：在任务中断后从最近完成的检查点恢复，避免重新开始整个流程
+- 💾 **状态保存**：自动保存已验证的任务结果，无需担心数据丢失
+- 🔄 **无缝恢复**：恢复后可以继续执行剩余任务，工作流状态保持一致
+- ⚡ **提升效率**：已完成的复杂任务结果会被保留，节省重新执行的时间
+- 🛡️ **可靠性**：应对不可预期的中断，保证长时间运行的工作流能够完成
+
+任务快照功能在每次任务验证通过后自动保存，包含所有已完成任务的验证结果和 action 结果，确保恢复时能完整地继续执行。
 
 ### 快照的自动保存机制
 
 SDK 会在以下时机自动保存快照：
-- 任务完成并验证通过后（`submit_and_next` 成功）
-- 包含 `action` 和 `expected` 的完整结果
+- ✅ 任务完成并验证通过后（`submit_and_next` 成功时自动保存）
+- ✅ 无论是否需要审批，只要验证通过就会保存快照
+- ✅ 默认所有任务都启用快照（可通过 `enableSnapshot: false` 禁用）
 
-快照包含：
+**快照保存条件：**
+- 任务有 `expected` 且验证通过
+- 任务配置了 `action` 且执行成功
+- 工作流有有效的 `processId`（进程 ID）
+
+**快照包含的完整信息：**
 - 所有任务的状态（pending/running/completed/failed）
-- 所有已完成任务的 `expected` 结果
-- 所有已完成任务的 `action` 结果
-- 当前执行到的任务位置
+- 所有已完成任务的 `expected` 验证结果
+- 所有已完成任务的 `action` 执行结果  
+- 当前执行到的任务位置（下一个要执行的任务）
 - 执行会话 ID（runId）
+- 工具名称（toolName）
+- 进程 ID（processId）
 
-### 如何禁用快照
+**自动清理机制：**
+- 进行中的快照（`_inprogress`）：永久保留，直到工作流完成或手动删除
+- 已完成的快照：自动保留最近 3 个，超过 30 分钟的会自动清理
 
-默认情况下，所有任务都会启用快照功能。可以通过配置禁用：
-
-```typescript
-const agent = new CodingAgent('my_agent');
-
-agent.setTaskList([
-  {
-    key: 'sensitive_task',
-    desc: '敏感任务',
-    instruction: '执行敏感操作',
-    enableSnapshot: false,  // 禁用快照
-    expected: z.object({
-      result: z.string()
-    })
-  }
-]);
-```
 
 ### 如何从快照恢复任务
 
-当任务中断后，可以通过 `resume_from_snapshot` action 恢复：
+当任务中断后，可以通过 `RESUME_FROM_SNAPSHOT` action 恢复执行：
 
 ```typescript
 // 恢复执行
 const result = await agent.execute({
   action: ACTION_TYPE.RESUME_FROM_SNAPSHOT,
-  processId: 'your_process_id'  // 原始执行的 processId（可选）
+  processId: 'your_process_id'  // 可选：指定具体的工作流进程 ID
 });
 
 // 返回结果
 {
   "success": true,
   "currentTask": "next_task_key",  // 下一个要执行的任务
-  "error": null
+  "error": null,
+  "status": {
+    // 恢复的任务状态，包括所有已完成任务的结果
+  }
 }
 ```
 
-**注意**：如果不指定 `processId`，SDK 会自动查找最新的快照（优先查找 `_inprogress` 文件）。
+**恢复方式：**
+1. **指定文件路径**：明确指定要恢复的工作流文件
+
+**重要提示：**
+- 优先使用 `_inprogress` 快照（进行中的工作流）
 
 ### 获取快照文件路径
 
@@ -2546,10 +2563,16 @@ const result = await agent.execute({
 }
 ```
 
+**字段说明：**
+- `snapshotFilePath`: 快照文件的完整路径，用于记录任务状态，以便在中断后恢复
+- 路径格式：`.coding-agent/snapshots/{toolName}_{processId}_inprogress.json`
+- 工作流完成后，文件名会自动移除 `_inprogress` 后缀
+
 **使用场景：**
 - 记录快照位置，方便后续恢复
 - 手动查看快照内容
 - 备份快照文件
+- **关键用途**：任务中断恢复时使用此路径查找快照
 
 ### 快照文件的存储位置和命名
 
@@ -2562,8 +2585,12 @@ const result = await agent.execute({
 │   ├── toolName_1234567891_inprogress.json  # 另一个进行中的工作流
 │   ├── toolName_1234567888.json             # 已完成的工作流
 │   └── toolName_1234567887.json
-├── memories/               # 任务记忆文件
-└── debug.log              # 调试日志
+├── memories/                                # 任务记忆文件
+│   └── taskKey_1234567890.md
+└── logs/                                    # 调试日志目录
+    ├── toolName_1234567890.log             # 工具日志（包含 processId）
+    ├── toolName_1234567891.log
+    └── debug.log                            # 降级日志（无 processId）
 ```
 
 ### 快照文件命名规则
@@ -2598,6 +2625,8 @@ SDK 自动管理快照文件：
 - 工作流完成归档快照后也会触发清理
 
 ### 快照恢复的完整示例
+
+快照功能主要用于任务中断后的恢复。当工作流因为网络问题、系统崩溃或用户操作而中断时，可以通过快照恢复执行状态，从最近的检查点继续执行，避免重新开始整个流程。
 
 ```typescript
 import { CodingAgent, ACTION_TYPE } from '@tencent/coding-agent-sdk';
@@ -2644,12 +2673,12 @@ agent.setTaskList([
 
 // 正常执行流程
 try {
-  // 开始执行
+  // 开始执行第一个任务
   let result = await agent.execute({
     action: ACTION_TYPE.EXECUTE_TASK
   });
   
-  // 提交第一个任务的结果
+  // 提交第一个任务的结果（会自动保存快照）
   result = await agent.execute({
     action: ACTION_TYPE.SUBMIT_AND_NEXT,
     task: 'collect_data',
@@ -2661,47 +2690,75 @@ try {
     })
   });
   
-  // 如果在这里中断了...
+  // 保存快照路径，以便中断后恢复
+  const snapshotPath = result.snapshotFilePath;
+  console.log('快照已保存到:', snapshotPath);
+  
+  // 继续执行下一个任务
+  result = await agent.execute({
+    action: ACTION_TYPE.EXECUTE_TASK,
+    task: result.nextTask?.key
+  });
+  
+  // 如果在这里因为网络问题、系统崩溃等原因中断了...
   
 } catch (error) {
-  console.log('执行中断，准备恢复...');
+  console.log('执行中断，准备从快照恢复...');
   
-  // 从快照恢复
+  // 方法 1: 从快照恢复（推荐）
   const resumeResult = await agent.execute({
-    action: ACTION_TYPE.RESUME_FROM_SNAPSHOT,
-    runId: agent.getCurrentRunId()  // 获取当前 runId
+    action: ACTION_TYPE.RESUME_FROM_SNAPSHOT
+    // 不指定 runId，自动查找最新的 inprogress 快照
   });
   
   if (resumeResult.success) {
     console.log(`恢复成功，继续执行任务: ${resumeResult.currentTask}`);
     
     // 继续执行剩余任务...
-    result = await agent.execute({
+    const nextResult = await agent.execute({
       action: ACTION_TYPE.EXECUTE_TASK,
       task: resumeResult.currentTask
     });
+  } else {
+    console.error('恢复失败:', resumeResult.error);
   }
 }
 ```
 
+**恢复流程说明：**
+1. SDK 在每次任务完成后自动保存快照（包含已验证的任务结果）
+2. 中断后调用 `RESUME_FROM_SNAPSHOT` action
+3. SDK 自动加载最新的 `_inprogress` 快照文件
+4. 恢复所有已完成任务的验证结果
+5. 返回下一个要执行的任务
+6. 从下一个任务继续执行
+
 ### 快照功能的最佳实践
 
-1. **合理设置快照点**：
-   - 在关键任务完成后自动保存
-   - 避免在敏感操作前保存快照
+1. **合理的快照频率**：
+   - 每个任务完成后自动保存（默认行为）
+   - 长时间任务可以手动保存中间结果
+   - 避免在敏感操作前保存快照（使用 `enableSnapshot: false` 禁用）
 
-2. **处理恢复逻辑**：
-   - 检查恢复是否成功
-   - 验证恢复后的任务状态
-   - 处理恢复失败的情况
+2. **恢复逻辑的处理**：
+   - 总是检查 `resumeResult.success` 判断恢复是否成功
+   - 验证恢复后的任务状态（通过 `getStatus()` 查看）
+   - 处理恢复失败的情况（提供降级方案或重新开始）
 
-3. **清理旧快照**：
-   - 定期清理过期的快照文件
-   - 避免占用过多磁盘空间
+3. **快照路径管理**：
+   - 保存 `snapshotFilePath` 到数据库或配置，方便后续恢复
+   - 定期查看 `.coding-agent/snapshots/` 目录确认快照文件
+   - 根据业务需求设置快照保存数量（默认保留最近 3 个）
 
-4. **监控快照状态**：
-   - 通过日志监控快照保存和恢复过程
-   - 记录快照相关的错误信息
+4. **监控和维护**：
+   - 通过日志（`.coding-agent/logs/{toolName}_{processId}.log`）监控快照保存和恢复过程
+   - 记录快照相关的错误信息用于问题排查
+   - 定期检查磁盘空间，避免快照文件占用过多空间
+
+5. **生产环境建议**：
+   - 配置快照自动清理策略（已实现：30 分钟后自动清理）
+   - 对于关键工作流，考虑手动备份快照文件
+   - 监控快照恢复成功率，及时发现问题
 
 ### 快照与 Memory 的区别
 

@@ -2,9 +2,10 @@ import { MemoryService } from '../core/MemoryService.js';
 import { MemoryContent } from '../core/types.js';
 import { promises as fs } from 'fs';
 import { join } from 'path';
+import { homedir } from 'os';
 
 describe('MemoryService', () => {
-  const testMemoryDir = '.test-coding-agent/memories';
+  const testMemoryDir = join(homedir(), '.test-coding-agent/memories');
   let memoryService: MemoryService;
 
   beforeEach(() => {

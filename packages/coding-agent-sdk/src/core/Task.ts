@@ -1,5 +1,11 @@
 import z from "zod";
 import { TaskConfig, TaskStateEnum, MAX_NESTING_LEVEL, TaskSnapshot } from './types.js';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc.js';
+import timezone from 'dayjs/plugin/timezone.js';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 /**
  * 任务状态值对象
@@ -338,7 +344,7 @@ export class TaskRepository {
             this.logger[level](prefixedMessage);
         } else {
             // 降级到 console.error（输出到 stderr）
-            console.error(`[${new Date().toISOString()}] [${level.toUpperCase()}] ${prefixedMessage}`);
+            console.error(`[${dayjs().tz('Asia/Shanghai').toISOString()}] [${level.toUpperCase()}] ${prefixedMessage}`);
         }
     }
 

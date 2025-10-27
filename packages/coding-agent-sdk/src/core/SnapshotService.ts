@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { TaskSnapshot } from './types.js';
 import { Logger } from './Logger.js';
 import { getSafeWorkingDir } from './utils.js';
+import { FileLifecycleManager } from './FileLifecycleManager.js';
 
 /**
  * 快照服务 - 负责任务快照的保存和加载
@@ -186,37 +187,16 @@ export class SnapshotService {
     private async cleanupExpiredSnapshots(toolName: string): Promise<void> {
         try {
             const sanitizedName = this.sanitizeToolName(toolName);
-            const files = await fs.readdir(this.snapshotDir);
+            const lifecycleManager = new FileLifecycleManager(this.logger);
             
-            // 只处理已完成的快照（不含 _inprogress）
-            const completedSnapshots = files
-                .filter(file => file.startsWith(`${sanitizedName}_`) && !file.includes('_inprogress'))
-                .map(file => ({
-                    filename: file,
-                    path: join(this.snapshotDir, file),
-                    processId: file.replace(`${sanitizedName}_`, '').replace('.json', '')
-                }))
-                .sort((a, b) => b.processId.localeCompare(a.processId)); // 按 processId 降序
+            // 只清理已完成的快照（不含 _inprogress）
+            const filePattern = `${sanitizedName}_`;
             
-            const now = Date.now();
-            const thirtyMinutesAgo = now - 30 * 60 * 1000;
-            
-            // 保留最新的 3 个
-            const snapshotsToCheck = completedSnapshots.slice(3);
-            
-            for (const snapshot of snapshotsToCheck) {
-                const processIdTimestamp = parseInt(snapshot.processId);
-                if (!isNaN(processIdTimestamp) && processIdTimestamp < thirtyMinutesAgo) {
-                    try {
-                        await fs.unlink(snapshot.path);
-                        if (this.logger.isVerbose()) {
-                            await this.logger.sdkLog(`Cleaned up expired snapshot: ${snapshot.filename}`);
-                        }
-                    } catch (error) {
-                        await this.logger.sdkLog(`Failed to delete snapshot ${snapshot.filename}: ${error}`);
-                    }
-                }
-            }
+            // 清理配置: 3天过期，最少保留3个，排除 inprogress 文件
+            await lifecycleManager.cleanup(this.snapshotDir, filePattern, {
+                retentionDays: 3,
+                minKeepCount: 3
+            });
         } catch (error) {
             await this.logger.sdkLog(`Failed to cleanup expired snapshots: ${error}`);
         }
