@@ -2,8 +2,62 @@ import z from 'zod';
 import { TaskExecutor, ValidationService } from '../core/Executor.js';
 import { TaskRepository } from '../core/Task.js';
 import { TaskStateEnum } from '../core/types.js';
+import { Logger } from '../core/Logger.js';
+import { MemoryService } from '../core/MemoryService.js';
+import { SnapshotService } from '../core/SnapshotService.js';
+import { join } from 'path';
+import { homedir } from 'os';
+import { promises as fs } from 'fs';
 
 describe('TaskExecutor', () => {
+  const testMemoriesDir = join(homedir(), '.test-coding-agent/memories');
+  const testLogsDir = join(homedir(), '.test-coding-agent/logs');
+  const testSnapshotsDir = join(homedir(), '.test-coding-agent/snapshots');
+
+  // 创建测试用的 TaskExecutor，使用测试目录
+  const createTestExecutor = (repo: TaskRepository, logger?: Logger, toolName?: string) => {
+    const testLogger = logger || new Logger(toolName || 'test_executor', testLogsDir);
+    return new TaskExecutor(
+      new ValidationService(), 
+      repo, 
+      testLogger, 
+      toolName || 'test_executor',
+      testMemoriesDir,
+      testSnapshotsDir
+    );
+  };
+
+  beforeEach(async () => {
+    // 清理测试目录
+    try {
+      await fs.rm(testMemoriesDir, { recursive: true, force: true });
+      await fs.rm(testLogsDir, { recursive: true, force: true });
+      await fs.rm(testSnapshotsDir, { recursive: true, force: true });
+    } catch {
+      // 忽略错误
+    }
+  });
+
+  afterEach(async () => {
+    // 清理测试目录
+    try {
+      await fs.rm(testMemoriesDir, { recursive: true, force: true });
+      await fs.rm(testLogsDir, { recursive: true, force: true });
+      await fs.rm(testSnapshotsDir, { recursive: true, force: true });
+    } catch {
+      // 忽略错误
+    }
+  });
+
+  afterAll(async () => {
+    // 最终清理
+    try {
+      await fs.rm(join(homedir(), '.test-coding-agent'), { recursive: true, force: true });
+    } catch {
+      // 忽略错误
+    }
+  });
+
   test('executeTask builds data with schema and flags', async () => {
     const repo = new TaskRepository();
     repo.saveAll([
@@ -17,7 +71,7 @@ describe('TaskExecutor', () => {
       }
     ]);
 
-    const executor = new TaskExecutor(new ValidationService(), repo);
+    const executor = createTestExecutor(repo);
     const result = await executor.executeTask();
 
     expect(result.success).toBe(true);
@@ -46,7 +100,7 @@ describe('TaskExecutor', () => {
       }
     ]);
 
-    const executor = new TaskExecutor(new ValidationService(), repo);
+    const executor = createTestExecutor(repo, undefined, undefined);
     const validation = await executor.validateResult('step1', JSON.stringify({ ok: true }));
 
     expect(validation.success).toBe(true);
@@ -68,7 +122,7 @@ describe('TaskExecutor', () => {
       }
     ]);
 
-    const executor = new TaskExecutor(new ValidationService(), repo);
+    const executor = createTestExecutor(repo, undefined, undefined);
     const validation = await executor.validateResult('s', JSON.stringify({ n: 'not-number' }));
 
     expect(validation.success).toBe(false);
@@ -79,7 +133,7 @@ describe('TaskExecutor', () => {
   test('executeTask throws when task not found', async () => {
     const repo = new TaskRepository();
     repo.saveAll([{ key: 'only', desc: 'Only one' }]);
-    const ex = new TaskExecutor(new ValidationService(), repo);
+    const ex = createTestExecutor(repo, undefined, undefined);
     const res = await ex.executeTask('missing');
     expect(res.success).toBe(false);
     expect(String(res.error)).toContain('Task not found');
@@ -92,7 +146,7 @@ describe('TaskExecutor', () => {
     repo.saveAll([
       { key: 's', desc: 'bad schema', expected: badSchema }
     ]);
-    const ex = new TaskExecutor(new ValidationService(), repo);
+    const ex = createTestExecutor(repo, undefined, undefined);
     const res = await ex.executeTask('s');
     expect(res.success).toBe(true);
     expect(res.data.expected).toBeTruthy();
@@ -110,7 +164,7 @@ describe('TaskExecutor', () => {
       }
     ]);
 
-    const executor = new TaskExecutor(new ValidationService(), repo);
+    const executor = createTestExecutor(repo, undefined, undefined);
     const result = await executor.executeTask('with_action');
 
     expect(result.success).toBe(true);
@@ -125,12 +179,44 @@ describe('TaskExecutor', () => {
   test('getTaskRepository accessor', () => {
     const repo = new TaskRepository();
     repo.saveAll([{ key: 'a', desc: 'A' }]);
-    const ex = new TaskExecutor(new ValidationService(), repo);
+    const ex = createTestExecutor(repo, undefined, undefined);
     expect(ex.getTaskRepository()).toBe(repo);
   });
 });
 
 describe('TaskExecutor with Memory', () => {
+  const testMemoriesDir = join(homedir(), '.test-coding-agent/memories');
+  const testLogsDir = join(homedir(), '.test-coding-agent/logs');
+  const testSnapshotsDir = join(homedir(), '.test-coding-agent/snapshots');
+
+  const createTestExecutor = (repo: TaskRepository, logger?: Logger, toolName?: string) => {
+    const testLogger = logger || new Logger(toolName || 'test_executor', testLogsDir);
+    return new TaskExecutor(
+      new ValidationService(), 
+      repo, 
+      testLogger, 
+      toolName || 'test_executor',
+      testMemoriesDir,
+      testSnapshotsDir
+    );
+  };
+
+  beforeEach(async () => {
+    try {
+      await fs.rm(testMemoriesDir, { recursive: true, force: true });
+      await fs.rm(testLogsDir, { recursive: true, force: true });
+      await fs.rm(testSnapshotsDir, { recursive: true, force: true });
+    } catch {}
+  });
+
+  afterEach(async () => {
+    try {
+      await fs.rm(testMemoriesDir, { recursive: true, force: true });
+      await fs.rm(testLogsDir, { recursive: true, force: true });
+      await fs.rm(testSnapshotsDir, { recursive: true, force: true });
+    } catch {}
+  });
+
   test('executeTask with useMemory loads memories', async () => {
     const repo = new TaskRepository();
     repo.saveAll([
@@ -147,7 +233,7 @@ describe('TaskExecutor with Memory', () => {
       }
     ]);
 
-    const executor = new TaskExecutor(new ValidationService(), repo);
+    const executor = createTestExecutor(repo, undefined, undefined);
     
     // 执行第一个任务并写入 memory
     await executor.executeTask('task1', 'test_123');
@@ -181,7 +267,7 @@ describe('TaskExecutor with Memory', () => {
       }
     ]);
 
-    const executor = new TaskExecutor(new ValidationService(), repo);
+    const executor = createTestExecutor(repo, undefined, undefined);
     
     // 执行第一个任务
     await executor.executeTask('task1', 'test_456');
@@ -205,7 +291,7 @@ describe('TaskExecutor with Memory', () => {
       }
     ]);
 
-    const executor = new TaskExecutor(new ValidationService(), repo);
+    const executor = createTestExecutor(repo, undefined, undefined);
     
     // 执行任务
     await executor.executeTask('memory_task', 'test_789');
@@ -235,7 +321,7 @@ describe('TaskExecutor with Memory', () => {
       }
     ]);
 
-    const executor = new TaskExecutor(new ValidationService(), repo);
+    const executor = createTestExecutor(repo, undefined, undefined);
     
     await executor.executeTask('no_memory_task', 'test_000');
     const validation = await executor.validateResult(
@@ -260,7 +346,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      const executor = createTestExecutor(repo, undefined, 'test_tool');
       
       // Mock the snapshot service
       const mockSaveSnapshot = jest.fn().mockResolvedValue('/path/to/snapshot.json');
@@ -304,7 +390,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      const executor = createTestExecutor(repo, undefined, 'test_tool');
       
       const mockSaveSnapshot = jest.fn().mockResolvedValue('/path/to/snapshot.json');
       const mockArchiveSnapshot = jest.fn().mockResolvedValue(undefined);
@@ -340,7 +426,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo);
+      const executor = createTestExecutor(repo, undefined, undefined);
       
       // Mock the snapshot service
       const mockSaveSnapshot = jest.fn().mockResolvedValue(undefined);
@@ -377,7 +463,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      const executor = createTestExecutor(repo, undefined, 'test_tool');
       
       // Mock snapshot data
       const mockSnapshot = {
@@ -410,7 +496,7 @@ describe('TaskExecutor with Memory', () => {
 
     test('should handle snapshot not found', async () => {
       const repo = new TaskRepository();
-      const executor = new TaskExecutor(new ValidationService(), repo);
+      const executor = createTestExecutor(repo, undefined, undefined);
       
       // Mock the snapshot service to return null
       const mockLoadSnapshot = jest.fn().mockResolvedValue(null);
@@ -435,7 +521,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      const executor = createTestExecutor(repo, undefined, 'test_tool');
       
       const mockSaveSnapshot = jest.fn().mockResolvedValue('/path/to/snapshot.json');
       const mockArchiveSnapshot = jest.fn().mockResolvedValue(undefined);
@@ -477,7 +563,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      const executor = createTestExecutor(repo, undefined, 'test_tool');
       
       const mockSaveSnapshot = jest.fn().mockResolvedValue('/path/to/snapshot.json');
       const mockArchiveSnapshot = jest.fn().mockResolvedValue(undefined);
@@ -527,7 +613,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo);
+      const executor = createTestExecutor(repo, undefined, undefined);
 
       // Test task without approval
       await executor.executeTask('task_no_approval');
@@ -557,7 +643,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo);
+      const executor = createTestExecutor(repo, undefined, undefined);
 
       await executor.executeTask('approval_required_task');
       const validation = await executor.validateResult(
@@ -586,7 +672,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      const executor = createTestExecutor(repo, undefined, 'test_tool');
       
       await executor.executeTask('snapshot_task', 'process_999');
       const validation = await executor.validateResult(
@@ -619,7 +705,7 @@ describe('TaskExecutor with Memory', () => {
         }
       ]);
 
-      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      const executor = createTestExecutor(repo, undefined, 'test_tool');
 
       // Complete task1
       await executor.executeTask('task1', 'batch_123');

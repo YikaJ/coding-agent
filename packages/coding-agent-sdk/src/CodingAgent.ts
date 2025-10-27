@@ -22,15 +22,15 @@ export class CodingAgent {
     private currentProcessId: string | null = null;
     private logger: Logger;
 
-    constructor(name: string, options?: { verbose?: boolean }) {
+    constructor(name: string, options?: { logDir?: string; memoryDir?: string; snapshotDir?: string }) {
         this.name = name;
         
         // 创建核心组件
         this.taskRepository = new TaskRepository();
         this.promptBuilder = new PromptBuilder();
         const validationService = new ValidationService();
-        // Logger 会自动检测命令行参数 --verbose 和环境变量
-        this.logger = new Logger(this.name, options?.verbose);
+        // Logger 会自动写入日志
+        this.logger = new Logger(this.name, options?.logDir);
         
         // 将 logger 传递给 TaskRepository
         this.taskRepository.setLogger(this.logger);
@@ -39,12 +39,17 @@ export class CodingAgent {
             validationService,
             this.taskRepository,
             this.logger,
-            this.name
+            this.name,
+            options?.memoryDir,
+            options?.snapshotDir
         );
+        
+        // 立即生成 processId，确保日志文件名正确
+        this.currentProcessId = generateProcessId();
+        this.logger.setProcessId(this.currentProcessId);
         
         // 启动日志
         this.logger.info(`CodingAgent "${name}" initialized`);
-        this.logger.info(`Verbose mode: ${this.logger.isVerbose() ? 'enabled' : 'disabled'}`);
     }
 
     /**
@@ -109,14 +114,7 @@ export class CodingAgent {
      */
     async execute(input: ActionInput): Promise<string> {
         try {
-            // 首次 execute_task 时生成 processId
-            if (input.action === ACTION_TYPE.EXECUTE_TASK && !this.currentProcessId) {
-                this.currentProcessId = generateProcessId();
-                this.logger.setProcessId(this.currentProcessId);
-                this.logger.info(`New execution started, processId: ${this.currentProcessId}`);
-                await this.logger.sdkLog(`Generated new processId: ${this.currentProcessId}`);
-            }
-
+            // processId 已在构造函数中生成，这里只需要记录
             await this.logger.sdkLog(`Executing action: ${input.action}, currentProcessId: ${this.currentProcessId}`);
 
             let result: any;

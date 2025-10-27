@@ -35,9 +35,7 @@ export class SnapshotService {
             
             await fs.writeFile(snapshotPath, snapshotData, 'utf-8');
             
-            if (this.logger.isVerbose()) {
-                await this.logger.sdkLog(`Snapshot saved to: ${snapshotPath}`);
-            }
+            await this.logger.sdkLog(`Snapshot saved to: ${snapshotPath}`);
             
             // 自动清理过期快照
             await this.cleanupExpiredSnapshots(snapshot.toolName);
@@ -133,9 +131,7 @@ export class SnapshotService {
             // 重命名文件
             await fs.rename(inprogressPath, archivedPath);
             
-            if (this.logger.isVerbose()) {
-                await this.logger.sdkLog(`Snapshot archived: ${inprogressFile} → ${archivedFile}`);
-            }
+            await this.logger.sdkLog(`Snapshot archived: ${inprogressFile} → ${archivedFile}`);
             
             // 归档后触发清理
             await this.cleanupExpiredSnapshots(toolName);

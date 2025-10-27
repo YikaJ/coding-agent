@@ -3,6 +3,7 @@ import { join, resolve } from 'path';
 import { SnapshotService } from '../core/SnapshotService.js';
 import { TaskSnapshot, TaskStateEnum } from '../core/types.js';
 import { Logger } from '../core/Logger.js';
+import { homedir } from 'os';
 
 // Mock fs module
 jest.mock('fs', () => ({
@@ -39,9 +40,19 @@ describe('SnapshotService', () => {
     };
 
     beforeEach(() => {
-        mockLogger = new Logger();
+        // 使用测试日志目录
+        const testLogDir = join(homedir(), '.test-coding-agent/logs');
+        mockLogger = new Logger('test_snapshot_service', testLogDir);
         snapshotService = new SnapshotService('.test-snapshots', mockLogger);
         jest.clearAllMocks();
+    });
+
+    afterAll(async () => {
+        // 清理测试目录
+        const testLogDir = join(homedir(), '.test-coding-agent/logs');
+        try {
+            await fs.rm(testLogDir, { recursive: true, force: true });
+        } catch {}
     });
 
     describe('saveSnapshot', () => {

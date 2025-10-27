@@ -46,14 +46,18 @@ pnpm add @tencent/coding-agent-sdk
 
 ## 使用示例
 
-### 基础用法
+### 基础用法（创建 MCP 工具）
+
+SDK 用于构建 MCP 工具，Agent 通过 MCP 协议调用工具执行 action。开发者只需配置任务列表，Agent 会自动执行：
 
 ```typescript
-import { CodingAgent, ACTION_TYPE } from '@tencent/coding-agent-sdk';
+import { CodingAgent } from '@tencent/coding-agent-sdk';
 import z from 'zod';
 
-const agent = new CodingAgent('my_agent');
+// 创建 MCP 工具
+const agent = new CodingAgent('my_mcp_tool');
 
+// 配置任务列表
 agent.setDesc('我是一个示例编排 Agent')
   .setTaskList([
     {
@@ -76,10 +80,9 @@ agent.setDesc('我是一个示例编排 Agent')
     }
   ]);
 
-// 执行任务
-const result = await agent.execute({
-  action: ACTION_TYPE.EXECUTE_TASK
-});
+// 导出为 MCP 工具
+// Agent 会自动调用 agent.execute() 执行任务
+export default agent;
 ```
 
 ### 函数式动态配置
@@ -2308,7 +2311,7 @@ agent.setTaskList([
 **核心特性：**
 - `saveMemory` 支持简单字符串（如 `'file'`）和对象配置（如 `{ type: 'rag', endpoint: '...' }`）
 - 预留扩展性：`'file'` | `'database'` | `'rag'`（目前仅实现 file）
-- Memory 文件存储在 `.coding-agent/memories/{taskKey}_{timestamp}.md`
+- Memory 文件存储在 `~/.coding-agent/memories/{taskKey}_{processId}.md`（processId 格式：`YYYYMMDDHHmmss_xxx`）
 - Memory 自动注入到 `params._memory` 和 prompt 中
 - 每次执行有独立的 runId，确保会话隔离
 - Memory 不存在时优雅降级，不影响任务执行
@@ -2337,7 +2340,7 @@ MCP 服务运行在 STDIO 模式下，**无法通过 `console.log` 查看输出*
 - ❌ 无法看到程序运行过程
 - ❌ 难以排查问题和调试
 
-因此，CodingAgent SDK 提供了**文件日志系统**，将日志写入本地文件（`.coding-agent/logs/{toolName}_{processId}.log`），这是调试 MCP 工具的唯一有效方式。
+因此，CodingAgent SDK 提供了**文件日志系统**，将日志写入本地文件（`~/.coding-agent/logs/{toolName}_{processId}.log`，processId 格式：`YYYYMMDDHHmmss_xxx`），这是调试 MCP 工具的唯一有效方式。
 
 ### 日志系统设计
 
@@ -2346,46 +2349,26 @@ CodingAgent SDK 提供完整的文件日志系统，用于调试和问题排查�
 - **[TOOL]** - MCP 工具业务日志（开发者主动记录）
 
 **日志文件命名规则：**
-- 有 `processId` 时：`.coding-agent/logs/{toolName}_{processId}.log`
-- 没有 `processId` 时：`.coding-agent/logs/debug.log`
+- 有 `processId` 时：`~/.coding-agent/logs/{toolName}_{processId}.log`（processId 格式：`YYYYMMDDHHmmss_xxx`）
+- 没有 `processId` 时：`~/.coding-agent/logs/debug.log`
 
 ### 开启日志
 
-**开发者场景（调试 MCP 工具）：**
+**日志自动开启：**
 
-```typescript
-// 在代码中开启 verbose
-const agent = new CodingAgent('my_mcp', { verbose: true });
-```
+SDK 会自动为每个 CodingAgent 实例创建日志文件，无需额外配置。日志会自动写入到 `~/.coding-agent/logs/{toolName}_{processId}.log`（processId 格式：`YYYYMMDDHHmmss_xxx`）。
 
-**用户场景（问题排查）：**
-
-当最终用户遇到问题时，引导他们修改 MCP 配置文件（如 `.cursor/mcp.json`），添加 `--verbose` 参数：
-
-```json
-{
-  "mcpServers": {
-    "your-mcp-server": {
-      "command": "npx",
-      "args": ["-y", "your-package", "--verbose"]
-    }
-  }
-}
-```
-
-重新加载 MCP 后，日志会自动记录到 `.coding-agent/logs/{toolName}_{processId}.log`。
-
-**检测优先级：**
-1. 构造函数 `verbose: true`（开发者显式配置）
-2. 命令行参数 `--verbose` 或 `-v`（用户添加）
-3. 环境变量 `CODING_AGENT_VERBOSE=true`（备选）
+**日志生命周期管理：**
+- 自动清理过期日志：保留最近 3 天的日志
+- 每个工具最少保留 3 个日志文件
+- 无需手动管理日志文件
 
 ### 记录工具业务日志
 
 MCP 开发者可以获取 Logger 实例，在 action 中记录自己的业务日志：
 
 ```typescript
-const agent = new CodingAgent('my_mcp', { verbose: true });
+const agent = new CodingAgent('my_mcp');
 const logger = agent.getLogger();  // 获取 Logger 实例
 
 agent.setTaskList([
@@ -2412,15 +2395,15 @@ agent.setTaskList([
 
 ### 日志格式
 
-日志文件（`.coding-agent/logs/{toolName}_{processId}.log`）使用标签自动区分日志来源：
+日志文件（`~/.coding-agent/logs/{toolName}_{processId}.log`）使用标签自动区分日志来源：
 
 ```
-[2025-10-10T11:15:38.239Z] [SDK] Generated new runId: 1760094919115
+[2025-10-10T11:15:38.239Z] [SDK] Generated new runId: 20251010111538_abc
 [2025-10-10T11:15:38.240Z] [SDK] Executing action: execute_task
 [2025-10-10T11:15:40.123Z] [TOOL] 开始执行 npm link
 [2025-10-10T11:15:41.456Z] [TOOL] npm link 执行成功: @my/package
 [2025-10-10T11:15:41.457Z] [SDK] Writing memory for task npm_link
-[2025-10-10T11:15:41.458Z] [SDK] Memory file written: .../npm_link_1760094919115.md
+[2025-10-10T11:15:41.458Z] [SDK] Memory file written: .../npm_link_20251010111538_abc.md
 ```
 
 **标签说明：**
@@ -2430,23 +2413,23 @@ agent.setTaskList([
 ### 查看和分析日志
 
 ```bash
-# 查看完整日志（需要替换 {toolName} 和 {processId} 为实际值）
-cat .coding-agent/logs/{toolName}_{processId}.log
+# 查看完整日志（processId 格式：YYYYMMDDHHmmss_xxx）
+cat ~/.coding-agent/logs/{toolName}_{processId}.log
 
 # 实时监控（开发调试时）
-tail -f .coding-agent/logs/{toolName}_{processId}.log
+tail -f ~/.coding-agent/logs/{toolName}_{processId}.log
 
 # 只看 SDK 日志
-grep "\[SDK\]" .coding-agent/logs/{toolName}_{processId}.log
+grep "\[SDK\]" ~/.coding-agent/logs/{toolName}_{processId}.log
 
 # 只看业务日志
-grep "\[TOOL\]" .coding-agent/logs/{toolName}_{processId}.log
+grep "\[TOOL\]" ~/.coding-agent/logs/{toolName}_{processId}.log
 
 # 查找错误
-grep -i "error\|failed" .coding-agent/logs/{toolName}_{processId}.log
+grep -i "error\|failed" ~/.coding-agent/logs/{toolName}_{processId}.log
 
 # 或者查看最新日志（最新的一条）
-ls -t .coding-agent/logs/*.log | head -1 | xargs tail -f
+ls -t ~/.coding-agent/logs/*.log | head -1 | xargs tail -f
 ```
 
 ### 日志内容
@@ -2509,103 +2492,37 @@ SDK 会在以下时机自动保存快照：
 
 **自动清理机制：**
 - 进行中的快照（`_inprogress`）：永久保留，直到工作流完成或手动删除
-- 已完成的快照：自动保留最近 3 个，超过 30 分钟的会自动清理
-
-
-### 如何从快照恢复任务
-
-当任务中断后，可以通过 `RESUME_FROM_SNAPSHOT` action 恢复执行：
-
-```typescript
-// 恢复执行
-const result = await agent.execute({
-  action: ACTION_TYPE.RESUME_FROM_SNAPSHOT,
-  processId: 'your_process_id'  // 可选：指定具体的工作流进程 ID
-});
-
-// 返回结果
-{
-  "success": true,
-  "currentTask": "next_task_key",  // 下一个要执行的任务
-  "error": null,
-  "status": {
-    // 恢复的任务状态，包括所有已完成任务的结果
-  }
-}
-```
-
-**恢复方式：**
-1. **指定文件路径**：明确指定要恢复的工作流文件
-
-**重要提示：**
-- 优先使用 `_inprogress` 快照（进行中的工作流）
-
-### 获取快照文件路径
-
-每次任务完成后，SDK 会在 `submit_and_next` 的返回值中包含快照文件路径：
-
-```typescript
-// 执行任务并提交结果
-const result = await agent.execute({
-  action: ACTION_TYPE.SUBMIT_AND_NEXT,
-  task: 'task_key',
-  result: JSON.stringify({ data: 'result' })
-});
-
-// 返回结果包含快照文件路径
-{
-  "success": true,
-  "currentTask": "task_key",
-  "validation": { ... },
-  "nextTask": { ... },
-  "needsApproval": false,
-  "snapshotFilePath": "/path/to/.coding-agent/snapshots/toolName_1234567890_inprogress.json"  // 快照文件路径
-}
-```
-
-**字段说明：**
-- `snapshotFilePath`: 快照文件的完整路径，用于记录任务状态，以便在中断后恢复
-- 路径格式：`.coding-agent/snapshots/{toolName}_{processId}_inprogress.json`
-- 工作流完成后，文件名会自动移除 `_inprogress` 后缀
-
-**使用场景：**
-- 记录快照位置，方便后续恢复
-- 手动查看快照内容
-- 备份快照文件
-- **关键用途**：任务中断恢复时使用此路径查找快照
+- 已完成的快照：自动保留最近 3 个（按文件创建时间排序），超过 3 天的会自动清理
 
 ### 快照文件的存储位置和命名
 
-快照文件存储在项目根目录的 `.coding-agent/snapshots/` 目录下：
+快照文件存储在用户目录的 `~/.coding-agent/snapshots/` 目录下：
 
 ```
-.coding-agent/
+~/.coding-agent/
 ├── snapshots/
-│   ├── toolName_1234567890_inprogress.json  # 进行中的工作流
-│   ├── toolName_1234567891_inprogress.json  # 另一个进行中的工作流
-│   ├── toolName_1234567888.json             # 已完成的工作流
-│   └── toolName_1234567887.json
-├── memories/                                # 任务记忆文件
-│   └── taskKey_1234567890.md
-└── logs/                                    # 调试日志目录
-    ├── toolName_1234567890.log             # 工具日志（包含 processId）
-    ├── toolName_1234567891.log
-    └── debug.log                            # 降级日志（无 processId）
+│   ├── toolName_20251027111538_abc_inprogress.json  # 进行中的工作流
+│   ├── toolName_20251027111535_def_inprogress.json  # 另一个进行中的工作流
+│   ├── toolName_20251027111530_ghi.json             # 已完成的工作流
+│   └── toolName_20251027111525_jkl.json
+├── memories/                                         # 任务记忆文件
+│   └── taskKey_20251027111538_abc.md
+└── logs/                                             # 调试日志目录
+    ├── toolName_20251027111538_abc.log              # 工具日志
+    ├── toolName_20251027111535_def.log
+    └── debug.log                                     # 降级日志
 ```
 
-### 快照文件命名规则
+**文件命名规则**：
 
-**进行中的工作流**：
-- 文件名：`{toolName}_{processId}_inprogress.json`
-- 工作流期间持续更新此文件
-
-**已完成的工作流**：
-- 文件名：`{toolName}_{processId}.json`
-- 工作流完成时自动归档（移除 `_inprogress` 后缀）
+- **进行中的工作流**：`{toolName}_{processId}_inprogress.json`
+  - processId 格式：`YYYYMMDDHHmmss_xxx`（时间戳 + 3位随机字母）
+- **已完成的工作流**：`{toolName}_{processId}.json`
+  - 完成时自动归档（移除 `_inprogress` 后缀）
 
 **参数说明**：
 - `toolName`: 工具名称（从 `CodingAgent` 构造函数的 `name` 参数获取）
-- `processId`: 工作流进程 ID（工作流开始时生成的时间戳）
+- `processId`: 工作流进程 ID（格式：`YYYYMMDDHHmmss_xxx`）
 
 ### 快照清理机制
 
@@ -2616,149 +2533,39 @@ SDK 自动管理快照文件：
 - 即使中断，也可以通过快照恢复工作流
 
 **已完成的快照**：
-- 保留最近 3 个快照（即使超过 30 分钟也会保留）
-- 删除超过 30 分钟的旧快照
+- 保留最近 3 个快照（按文件创建时间排序，保留最新的 3 个）
+- 删除超过 3 天的旧快照
 - 按工具名称分组清理（只清理同一工具的快照）
 
 **清理时机**：
 - 每次保存快照时自动触发清理
 - 工作流完成归档快照后也会触发清理
 
-### 快照恢复的完整示例
+### 快照功能说明
 
 快照功能主要用于任务中断后的恢复。当工作流因为网络问题、系统崩溃或用户操作而中断时，可以通过快照恢复执行状态，从最近的检查点继续执行，避免重新开始整个流程。
 
-```typescript
-import { CodingAgent, ACTION_TYPE } from '@tencent/coding-agent-sdk';
-import z from 'zod';
+**如何工作：**
+1. SDK 在每次任务完成后自动保存快照（包含已验证的任务结果）
+2. 快照文件保存在 `~/.coding-agent/snapshots/` 目录
+3. 当用户需要恢复时，告诉 Agent 使用快照文件
+4. SDK 自动加载快照并恢复状态机
+5. 工作流从断点继续执行
 
-const agent = new CodingAgent('resumable_workflow');
+**用户如何使用：**
+```bash
+# 如果任务中断，告诉 Agent：
+请使用 @toolName_20251027111538_abc.json 恢复我的任务进度
 
-agent.setTaskList([
-  {
-    key: 'collect_data',
-    desc: '收集数据',
-    instruction: '收集用户数据',
-    action: async () => {
-      // 模拟可能失败的操作
-      const data = await fetchUserData();
-      return { users: data };
-    },
-    expected: z.object({
-      users: z.array(z.object({
-        id: z.string(),
-        name: z.string()
-      }))
-    })
-  },
-  {
-    key: 'process_data',
-    desc: '处理数据',
-    instruction: '处理收集的数据',
-    expected: z.object({
-      processed: z.number(),
-      summary: z.string()
-    })
-  },
-  {
-    key: 'generate_report',
-    desc: '生成报告',
-    instruction: '生成最终报告',
-    expected: z.object({
-      report: z.string(),
-      generatedAt: z.string()
-    })
-  }
-]);
-
-// 正常执行流程
-try {
-  // 开始执行第一个任务
-  let result = await agent.execute({
-    action: ACTION_TYPE.EXECUTE_TASK
-  });
-  
-  // 提交第一个任务的结果（会自动保存快照）
-  result = await agent.execute({
-    action: ACTION_TYPE.SUBMIT_AND_NEXT,
-    task: 'collect_data',
-    result: JSON.stringify({
-      users: [
-        { id: '1', name: 'Alice' },
-        { id: '2', name: 'Bob' }
-      ]
-    })
-  });
-  
-  // 保存快照路径，以便中断后恢复
-  const snapshotPath = result.snapshotFilePath;
-  console.log('快照已保存到:', snapshotPath);
-  
-  // 继续执行下一个任务
-  result = await agent.execute({
-    action: ACTION_TYPE.EXECUTE_TASK,
-    task: result.nextTask?.key
-  });
-  
-  // 如果在这里因为网络问题、系统崩溃等原因中断了...
-  
-} catch (error) {
-  console.log('执行中断，准备从快照恢复...');
-  
-  // 方法 1: 从快照恢复（推荐）
-  const resumeResult = await agent.execute({
-    action: ACTION_TYPE.RESUME_FROM_SNAPSHOT
-    // 不指定 runId，自动查找最新的 inprogress 快照
-  });
-  
-  if (resumeResult.success) {
-    console.log(`恢复成功，继续执行任务: ${resumeResult.currentTask}`);
-    
-    // 继续执行剩余任务...
-    const nextResult = await agent.execute({
-      action: ACTION_TYPE.EXECUTE_TASK,
-      task: resumeResult.currentTask
-    });
-  } else {
-    console.error('恢复失败:', resumeResult.error);
-  }
-}
+# 或者查看最新快照：
+ls -t ~/.coding-agent/snapshots/*.json | head -1
 ```
 
-**恢复流程说明：**
-1. SDK 在每次任务完成后自动保存快照（包含已验证的任务结果）
-2. 中断后调用 `RESUME_FROM_SNAPSHOT` action
-3. SDK 自动加载最新的 `_inprogress` 快照文件
-4. 恢复所有已完成任务的验证结果
-5. 返回下一个要执行的任务
-6. 从下一个任务继续执行
-
-### 快照功能的最佳实践
-
-1. **合理的快照频率**：
-   - 每个任务完成后自动保存（默认行为）
-   - 长时间任务可以手动保存中间结果
-   - 避免在敏感操作前保存快照（使用 `enableSnapshot: false` 禁用）
-
-2. **恢复逻辑的处理**：
-   - 总是检查 `resumeResult.success` 判断恢复是否成功
-   - 验证恢复后的任务状态（通过 `getStatus()` 查看）
-   - 处理恢复失败的情况（提供降级方案或重新开始）
-
-3. **快照路径管理**：
-   - 保存 `snapshotFilePath` 到数据库或配置，方便后续恢复
-   - 定期查看 `.coding-agent/snapshots/` 目录确认快照文件
-   - 根据业务需求设置快照保存数量（默认保留最近 3 个）
-
-4. **监控和维护**：
-   - 通过日志（`.coding-agent/logs/{toolName}_{processId}.log`）监控快照保存和恢复过程
-   - 记录快照相关的错误信息用于问题排查
-   - 定期检查磁盘空间，避免快照文件占用过多空间
-
-5. **生产环境建议**：
-   - 配置快照自动清理策略（已实现：30 分钟后自动清理）
-   - 对于关键工作流，考虑手动备份快照文件
-   - 监控快照恢复成功率，及时发现问题
+**开发者无需关心：**
+- ❌ 不需要手动调用恢复功能
+- ❌ 不需要处理快照文件
+- ❌ 不需要实现恢复逻辑
+- ✅ SDK 自动管理一切
 
 ### 快照与 Memory 的区别
 

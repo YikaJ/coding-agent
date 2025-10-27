@@ -91,12 +91,14 @@ export class TaskExecutor {
         private validationService: ValidationService,
         private taskRepository: TaskRepository,
         logger?: Logger,
-        toolName?: string
+        toolName?: string,
+        memoryDir?: string,
+        snapshotDir?: string
     ) {
         this.promptBuilder = new PromptBuilder();
         this.logger = logger || new Logger();
-        this.memoryService = new MemoryService(undefined, this.logger);
-        this.snapshotService = new SnapshotService(undefined, this.logger);
+        this.memoryService = new MemoryService(memoryDir, this.logger);
+        this.snapshotService = new SnapshotService(snapshotDir, this.logger);
         this.toolName = toolName || 'unknown';
     }
 

@@ -3,19 +3,23 @@ import { MemoryContent } from '../core/types.js';
 import { promises as fs } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
+import { Logger } from '../core/Logger.js';
 
 describe('MemoryService', () => {
   const testMemoryDir = join(homedir(), '.test-coding-agent/memories');
+  const testLogDir = join(homedir(), '.test-coding-agent/logs');
   let memoryService: MemoryService;
 
   beforeEach(() => {
-    memoryService = new MemoryService(testMemoryDir);
+    const testLogger = new Logger('test_memory_service', testLogDir);
+    memoryService = new MemoryService(testMemoryDir, testLogger);
   });
 
   afterEach(async () => {
     // 清理测试目录
     try {
       await fs.rm(testMemoryDir, { recursive: true, force: true });
+      await fs.rm(testLogDir, { recursive: true, force: true });
     } catch (error) {
       // 忽略错误
     }

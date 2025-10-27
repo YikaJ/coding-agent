@@ -27,29 +27,20 @@ describe('Logger', () => {
 
   describe('constructor and basic functionality', () => {
     test('should create logger with default settings', () => {
-      logger = new Logger();
-      expect(logger.isVerbose()).toBe(false);
+      // 使用测试目录，避免在真实目录创建 debug.log
+      logger = new Logger('test_default', testLogDir);
+      expect(logger).toBeTruthy();
     });
 
-    test('should create logger with toolName and verbose mode', () => {
-      logger = new Logger('testTool', true);
-      expect(logger.isVerbose()).toBe(true);
+    test('should create logger with toolName', () => {
+      logger = new Logger('testTool', testLogDir);
+      expect(logger).toBeTruthy();
     });
   });
 
-  describe('verbose mode', () => {
-    test('should not write logs when verbose is false', async () => {
-      logger = new Logger('testTool', false, testLogDir);
-      
-      await logger.sdkLog('test message');
-      await logger.log('tool message');
-
-      const files = await fs.readdir(testLogDir).catch(() => []);
-      expect(files).toHaveLength(0);
-    });
-
-    test('should write logs when verbose is true', async () => {
-      logger = new Logger('testTool', true, testLogDir);
+  describe('log writing', () => {
+    test('should always write logs', async () => {
+      logger = new Logger('testTool', testLogDir);
       
       await logger.sdkLog('sdk message');
       await logger.log('tool message');
@@ -65,7 +56,7 @@ describe('Logger', () => {
 
   describe('log tags', () => {
     test('sdkLog should add [SDK] tag', async () => {
-      logger = new Logger('testTool', true, testLogDir);
+      logger = new Logger('testTool', testLogDir);
       
       await logger.sdkLog('test sdk message');
 
@@ -75,7 +66,7 @@ describe('Logger', () => {
     });
 
     test('log should add [TOOL] tag', async () => {
-      logger = new Logger('testTool', true, testLogDir);
+      logger = new Logger('testTool', testLogDir);
       
       await logger.log('test tool message');
 
@@ -85,7 +76,7 @@ describe('Logger', () => {
     });
 
     test('should distinguish between SDK and TOOL logs', async () => {
-      logger = new Logger('testTool', true, testLogDir);
+      logger = new Logger('testTool', testLogDir);
       
       await logger.sdkLog('SDK log 1');
       await logger.log('TOOL log 1');
@@ -106,7 +97,7 @@ describe('Logger', () => {
   describe('log file naming with processId', () => {
     test('should use toolName_processId.log when processId is set', async () => {
       const processId = '1234567890';
-      logger = new Logger('testTool', true, testLogDir);
+      logger = new Logger('testTool', testLogDir);
       logger.setProcessId(processId);
       
       await logger.log('test message');
@@ -116,7 +107,7 @@ describe('Logger', () => {
     });
 
     test('should fallback to debug.log when no toolName', async () => {
-      logger = new Logger(undefined, true, testLogDir);
+      logger = new Logger(undefined, testLogDir);
       
       await logger.log('test message');
 
@@ -127,7 +118,7 @@ describe('Logger', () => {
 
   describe('Chinese timezone', () => {
     test('should use Chinese timezone in logs', async () => {
-      logger = new Logger('testTool', true, testLogDir);
+      logger = new Logger('testTool', testLogDir);
       
       await logger.log('test message');
 
@@ -140,11 +131,11 @@ describe('Logger', () => {
 
   describe('cleanup expired logs', () => {
     test('should keep only 3 most recent logs per tool', async () => {
-      logger = new Logger('cleanupTool', true, testLogDir);
+      logger = new Logger('cleanupTool', testLogDir);
       
       // 创建多个 processId
       for (let i = 1; i <= 5; i++) {
-        const testLogger = new Logger('cleanupTool', true, testLogDir);
+        const testLogger = new Logger('cleanupTool', testLogDir);
         testLogger.setProcessId(`${Date.now() + i}`);
         await testLogger.log(`message ${i}`);
       }
@@ -163,7 +154,7 @@ describe('Logger', () => {
 
   describe('setProcessId', () => {
     test('should update log file path when processId is set', async () => {
-      logger = new Logger('testTool', true, testLogDir);
+      logger = new Logger('testTool', testLogDir);
       await logger.log('before processId');
       
       logger.setProcessId('999');
@@ -177,7 +168,7 @@ describe('Logger', () => {
 
   describe('clear', () => {
     test('should clear current log file', async () => {
-      logger = new Logger('testTool', true, testLogDir);
+      logger = new Logger('testTool', testLogDir);
       
       await logger.log('test message');
       

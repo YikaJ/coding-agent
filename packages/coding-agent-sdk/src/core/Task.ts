@@ -288,9 +288,7 @@ export class TaskRepository {
         }
         
         this.log('info', `Registration complete. Total tasks registered: ${this.taskMap.size}`);
-        if (this.logger?.isVerbose()) {
-            this.log('info', `All registered task keys: ${Array.from(this.taskMap.keys()).join(', ')}`);
-        }
+        this.log('info', `All registered task keys: ${Array.from(this.taskMap.keys()).join(', ')}`);
     }
 
     private registerTaskRecursive(task: Task): void {
@@ -298,9 +296,7 @@ export class TaskRepository {
             ? `parent="${task.parent.key}", level=${task.level}` 
             : 'root task, level=0';
         
-        if (this.logger?.isVerbose()) {
-            this.log('info', `Attempting to register task: "${task.key}" (${parentInfo})`);
-        }
+        this.log('info', `Attempting to register task: "${task.key}" (${parentInfo})`);
         
         if (this.taskMap.has(task.key)) {
             const existingTask = this.taskMap.get(task.key)!;
@@ -324,13 +320,11 @@ export class TaskRepository {
         
         this.taskMap.set(task.key, task);
         
-        if (this.logger?.isVerbose()) {
-            this.log('info', `✓ Successfully registered task: "${task.key}"`);
-            
-            const subTasks = task.getSubTasks();
-            if (subTasks.length > 0) {
-                this.log('info', `Task "${task.key}" has ${subTasks.length} sub-tasks: ${subTasks.map(t => t.key).join(', ')}`);
-            }
+        this.log('info', `✓ Successfully registered task: "${task.key}"`);
+        
+        const subTasks = task.getSubTasks();
+        if (subTasks.length > 0) {
+            this.log('info', `Task "${task.key}" has ${subTasks.length} sub-tasks: ${subTasks.map(t => t.key).join(', ')}`);
         }
         
         for (const subTask of task.getSubTasks()) {

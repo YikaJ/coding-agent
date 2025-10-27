@@ -22,7 +22,12 @@ export class FileLifecycleManager {
     private logger: Logger;
 
     constructor(logger?: Logger) {
-        this.logger = logger || new Logger();
+        if (logger) {
+            this.logger = logger;
+        } else {
+            // 创建一个不写入文件的 logger（使用不存在的目录）
+            this.logger = new Logger('_cleanup', '/tmp/_coding_agent_cleanup');
+        }
     }
 
     /**
@@ -83,17 +88,14 @@ export class FileLifecycleManager {
                     if (file.birthtimeMs < expiryTime) {
                         await fs.unlink(file.path);
                         deletedCount++;
-                        
-                        if (this.logger.isVerbose()) {
-                            await this.logger.sdkLog(`Cleaned up expired file: ${file.filename}`);
-                        }
+                        await this.logger.sdkLog(`Cleaned up expired file: ${file.filename}`);
                     }
                 } catch (error) {
                     await this.logger.sdkLog(`Failed to process file ${file.filename}: ${error}`);
                 }
             }
 
-            if (this.logger.isVerbose() && deletedCount > 0) {
+            if (deletedCount > 0) {
                 await this.logger.sdkLog(`Cleanup completed: deleted ${deletedCount} expired file(s)`);
             }
         } catch (error) {
@@ -141,10 +143,7 @@ export class FileLifecycleManager {
                 for (const file of filesToDelete) {
                     try {
                         await fs.unlink(file.path);
-                        
-                        if (this.logger.isVerbose()) {
-                            await this.logger.sdkLog(`Deleted excess file: ${file.filename}`);
-                        }
+                        await this.logger.sdkLog(`Deleted excess file: ${file.filename}`);
                     } catch (error) {
                         await this.logger.sdkLog(`Failed to delete file ${file.filename}: ${error}`);
                     }

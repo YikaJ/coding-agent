@@ -7,27 +7,17 @@ import { FileLifecycleManager } from './FileLifecycleManager.js';
 /**
  * 文件日志器 - 用于调试 MCP 工具
  * 
- * 使用方式：
- * 1. 命令行参数：npx your-mcp-server --verbose
- * 2. 环境变量：CODING_AGENT_VERBOSE=true
- * 3. 构造函数：new Logger('toolName', true)
+ * 日志会自动管理生命周期（保留3天，最少3个）
  */
 export class Logger {
     private logFile: string = '';
     private logDir: string = '';
     private toolName?: string;
     private processId?: string;
-    private verbose: boolean = false;
 
-    constructor(toolName?: string, verbose?: boolean, logDir: string = '.coding-agent/logs') {
+    constructor(toolName?: string, logDir: string = '.coding-agent/logs') {
         this.toolName = toolName;
         this.logDir = getSafeWorkingDir(logDir);
-        
-        // 优先级：构造函数参数 > 命令行参数 > 环境变量
-        this.verbose = verbose !== undefined 
-            ? verbose 
-            : this.detectVerboseMode();
-        
         this.updateLogFile();
     }
 
@@ -37,31 +27,6 @@ export class Logger {
     setProcessId(processId: string): void {
         this.processId = processId;
         this.updateLogFile();
-    }
-
-    /**
-     * 获取当前是否为 verbose 模式
-     */
-    isVerbose(): boolean {
-        return this.verbose;
-    }
-
-    /**
-     * 检测是否开启 verbose 模式
-     * 优先级：命令行参数 --verbose > 环境变量 CODING_AGENT_VERBOSE
-     */
-    private detectVerboseMode(): boolean {
-        // 检查命令行参数
-        if (process.argv.includes('--verbose') || process.argv.includes('-v')) {
-            return true;
-        }
-
-        // 检查环境变量
-        if (process.env.CODING_AGENT_VERBOSE === 'true' || process.env.CODING_AGENT_VERBOSE === '1') {
-            return true;
-        }
-
-        return false;
     }
 
     /**
@@ -99,7 +64,7 @@ export class Logger {
     }
 
     /**
-     * 关键信息日志 - 总是输出到 stderr 和文件（如果 verbose）
+     * 关键信息日志 - 总是输出到 stderr 和文件
      * 用于启动、初始化等关键操作
      * @param message 日志消息
      */
@@ -110,16 +75,14 @@ export class Logger {
         // 总是输出到 stderr（不影响 MCP stdio 协议）
         console.error(logLine);
         
-        // 如果是 verbose 模式，也写入文件
-        if (this.verbose) {
-            this.logWithTag('INFO', message).catch(() => {
-                // 忽略文件写入错误
-            });
-        }
+        // 总是写入文件
+        this.logWithTag('INFO', message).catch(() => {
+            // 忽略文件写入错误
+        });
     }
 
     /**
-     * 错误日志 - 总是输出到 stderr 和文件（如果 verbose）
+     * 错误日志 - 总是输出到 stderr 和文件
      * @param message 错误消息
      */
     error(message: string): void {
@@ -129,12 +92,10 @@ export class Logger {
         // 总是输出到 stderr
         console.error(logLine);
         
-        // 如果是 verbose 模式，也写入文件
-        if (this.verbose) {
-            this.logWithTag('ERROR', message).catch(() => {
-                // 忽略文件写入错误
-            });
-        }
+        // 总是写入文件
+        this.logWithTag('ERROR', message).catch(() => {
+            // 忽略文件写入错误
+        });
     }
 
     /**
@@ -143,11 +104,6 @@ export class Logger {
      * @param message 日志消息
      */
     private async logWithTag(tag: string, message: string): Promise<void> {
-        // 如果未开启 verbose 模式，不写入日志
-        if (!this.verbose) {
-            return;
-        }
-
         try {
             const timestamp = this.getChineseTimestamp();
             const logLine = `[${timestamp}] [${tag}] ${message}\n`;
@@ -173,7 +129,8 @@ export class Logger {
             return;
         }
 
-        const lifecycleManager = new FileLifecycleManager(this);
+        // 不传入 logger，FileLifecycleManager 内部的日志会被静默处理
+        const lifecycleManager = new FileLifecycleManager();
         
         // 清理配置: 3天过期，最少保留3个
         await lifecycleManager.cleanup(this.logDir, `${this.toolName}_`, {

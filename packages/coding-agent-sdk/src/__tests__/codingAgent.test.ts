@@ -1,9 +1,41 @@
 import z from 'zod';
 import { CodingAgent, ACTION_TYPE } from '../index.js';
+import { join } from 'path';
+import { homedir } from 'os';
+import { promises as fs } from 'fs';
+
+const testLogsDir = join(homedir(), '.test-coding-agent/logs');
+const testSnapshotsDir = join(homedir(), '.test-coding-agent/snapshots');
+const testMemoriesDir = join(homedir(), '.test-coding-agent/memories');
+
+// 创建测试用的 CodingAgent
+const createTestAgent = (name: string) => {
+  return new CodingAgent(name, {
+    logDir: testLogsDir,
+    memoryDir: testMemoriesDir,
+    snapshotDir: testSnapshotsDir
+  });
+};
+
+beforeAll(async () => {
+  // 清理测试目录
+  try {
+    await fs.rm(testLogsDir, { recursive: true, force: true });
+    await fs.rm(testSnapshotsDir, { recursive: true, force: true });
+    await fs.rm(testMemoriesDir, { recursive: true, force: true });
+  } catch {}
+});
+
+afterAll(async () => {
+  // 最终清理
+  try {
+    await fs.rm(join(homedir(), '.test-coding-agent'), { recursive: true, force: true });
+  } catch {}
+});
 
 describe('CodingAgent', () => {
   test('buildDesc and buildParams contain expected content', () => {
-    const agent = new CodingAgent('tester');
+    const agent = createTestAgent('tester');
     agent.setDesc('系统描述').setTaskList([
       { key: 'a', desc: '任务A', actionHit: '执行A' }
     ]);
@@ -17,7 +49,7 @@ describe('CodingAgent', () => {
   });
 
   test('execute handles actions and error cases', async () => {
-    const agent = new CodingAgent('runner');
+    const agent = createTestAgent('runner');
     agent.setTaskList([
       { key: 'u', desc: 'User', instruction: 'Collect', expected: z.object({ name: z.string() }) }
     ]);
@@ -40,7 +72,7 @@ describe('CodingAgent', () => {
 
 describe('CodingAgent extra coverage', () => {
   test('GET_STATUS returns status payload', async () => {
-    const agent = new CodingAgent('status');
+    const agent = createTestAgent('status');
     agent.setTaskList([
       { key: 'a', desc: 'A' },
       { key: 'b', desc: 'B' }
@@ -53,7 +85,7 @@ describe('CodingAgent extra coverage', () => {
   });
 
   test('unknown action path returns formatted error', async () => {
-    const agent = new CodingAgent('bad');
+    const agent = createTestAgent('bad');
     // @ts-expect-error send wrong action
     const res = await agent.execute({ action: 'unknown_action' });
     const obj = JSON.parse(res);
@@ -62,7 +94,7 @@ describe('CodingAgent extra coverage', () => {
   });
 
   test('getTaskStats returns totals and keys', async () => {
-    const agent = new CodingAgent('stats');
+    const agent = createTestAgent('stats');
     agent.setTaskList([
       { key: 'x', desc: 'X' },
       { key: 'y', desc: 'Y' }
@@ -74,7 +106,7 @@ describe('CodingAgent extra coverage', () => {
   });
 
   test('buildDesc handles repository failure gracefully', () => {
-    const agent = new CodingAgent('desc');
+    const agent = createTestAgent('desc');
     // @ts-ignore access private for test
     const repo = (agent as any).taskRepository;
     const original = repo.findAll.bind(repo);
@@ -86,7 +118,7 @@ describe('CodingAgent extra coverage', () => {
   });
 
   test('no expected task with dynamic nextTask: executeTask does not advance, submit_and_advance does', async () => {
-    const agent = new CodingAgent('dynamic_next');
+    const agent = createTestAgent('dynamic_next');
     agent.setTaskList([
       {
         key: 'classify',
@@ -122,7 +154,7 @@ describe('CodingAgent extra coverage', () => {
   });
 
   test('no expected task: submit_and_next accepts empty result and advances', async () => {
-    const agent = new CodingAgent('no_expected');
+    const agent = createTestAgent('no_expected');
     agent.setTaskList([
       {
         key: 'simple_task',
@@ -143,7 +175,7 @@ describe('CodingAgent extra coverage', () => {
   });
 
   test('action with no approval: executeTask keeps running, submit_and_next completes', async () => {
-    const agent = new CodingAgent('action_no_approval');
+    const agent = createTestAgent('action_no_approval');
     agent.setTaskList([
       {
         key: 'action_task',
@@ -175,7 +207,7 @@ describe('CodingAgent extra coverage', () => {
   });
 
   test('backward compatibility: actionHit field still works', () => {
-    const agent = new CodingAgent('compatibility_test');
+    const agent = createTestAgent('compatibility_test');
     agent.setTaskList([
       {
         key: 'compat_test',
@@ -200,7 +232,7 @@ describe('CodingAgent extra coverage', () => {
   });
 
   test('priority handling: instruction takes precedence over actionHit', () => {
-    const agent = new CodingAgent('priority_test');
+    const agent = createTestAgent('priority_test');
     agent.setTaskList([
       {
         key: 'priority_test',
