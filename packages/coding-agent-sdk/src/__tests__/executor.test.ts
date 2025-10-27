@@ -508,6 +508,136 @@ describe('TaskExecutor with Memory', () => {
       );
     });
   });
+
+  describe('Task State Updates After Validation', () => {
+    test('should mark task as COMPLETED after validation, regardless of approval requirement', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'task_no_approval',
+          desc: 'Task without approval',
+          expected: z.object({ data: z.string() }),
+          needApprove: false
+        },
+        {
+          key: 'task_with_approval',
+          desc: 'Task with approval',
+          expected: z.object({ data: z.string() }),
+          needApprove: true
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo);
+
+      // Test task without approval
+      await executor.executeTask('task_no_approval');
+      await executor.validateResult('task_no_approval', JSON.stringify({ data: 'test' }));
+      
+      let status = executor.getStatus();
+      let taskState = status.tasks.find((t: any) => t.taskKey === 'task_no_approval')!.state.state;
+      expect(taskState).toBe('completed');
+
+      // Test task with approval
+      await executor.executeTask('task_with_approval');
+      await executor.validateResult('task_with_approval', JSON.stringify({ data: 'test' }));
+      
+      status = executor.getStatus();
+      taskState = status.tasks.find((t: any) => t.taskKey === 'task_with_approval')!.state.state;
+      expect(taskState).toBe('completed');
+    });
+
+    test('should mark task as COMPLETED even when needApprove is true', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'approval_required_task',
+          desc: 'Task requiring approval',
+          expected: z.object({ approved: z.boolean() }),
+          needApprove: true
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo);
+
+      await executor.executeTask('approval_required_task');
+      const validation = await executor.validateResult(
+        'approval_required_task',
+        JSON.stringify({ approved: true })
+      );
+
+      // Should still be marked as completed even though approval is needed
+      expect(validation.success).toBe(true);
+      
+      const status = executor.getStatus();
+      const taskState = status.tasks.find((t: any) => t.taskKey === 'approval_required_task')!.state.state;
+      expect(taskState).toBe('completed');
+      expect(validation.needsApproval).toBe(true);
+    });
+
+    test('should correctly update task state in snapshot after validation', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'snapshot_task',
+          desc: 'Task for snapshot',
+          expected: z.object({ value: z.number() }),
+          needApprove: false,
+          enableSnapshot: true
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+      
+      await executor.executeTask('snapshot_task', 'process_999');
+      const validation = await executor.validateResult(
+        'snapshot_task',
+        JSON.stringify({ value: 42 }),
+        'process_999'
+      );
+
+      expect(validation.success).toBe(true);
+      
+      // Verify task state in repository
+      const taskState = repo.getTaskState('snapshot_task');
+      expect(taskState?.state).toBe(TaskStateEnum.COMPLETED);
+    });
+
+    test('should persist COMPLETED state for all tasks in snapshot', async () => {
+      const repo = new TaskRepository();
+      repo.saveAll([
+        {
+          key: 'task1',
+          desc: 'First task',
+          expected: z.object({ step: z.number() }),
+          needApprove: false
+        },
+        {
+          key: 'task2',
+          desc: 'Second task',
+          expected: z.object({ step: z.number() }),
+          needApprove: true
+        }
+      ]);
+
+      const executor = new TaskExecutor(new ValidationService(), repo, undefined, 'test_tool');
+
+      // Complete task1
+      await executor.executeTask('task1', 'batch_123');
+      await executor.validateResult('task1', JSON.stringify({ step: 1 }), 'batch_123');
+
+      // Complete task2
+      await executor.executeTask('task2', 'batch_123');
+      await executor.validateResult('task2', JSON.stringify({ step: 2 }), 'batch_123');
+
+      // Both tasks should be completed
+      const status = executor.getStatus();
+      const task1State = status.tasks.find((t: any) => t.taskKey === 'task1')!.state.state;
+      const task2State = status.tasks.find((t: any) => t.taskKey === 'task2')!.state.state;
+      
+      expect(task1State).toBe('completed');
+      expect(task2State).toBe('completed');
+    });
+  });
 });
 
 

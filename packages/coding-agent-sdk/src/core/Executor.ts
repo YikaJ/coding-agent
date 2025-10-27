@@ -196,10 +196,11 @@ export class TaskExecutor {
             // 存储验证结果到任务仓库
             this.taskRepository.setTaskResult(taskKey, validationResult.data, 'expected');
             
-            // 如果不需要审批，直接标记为完成
+            // 无论是否需要审批，都标记为完成（因为验证已经通过）
+            this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.COMPLETED);
+            
+            // 如果不需要审批，额外执行 memory 写入
             if (!task.requiresApproval()) {
-                this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.COMPLETED);
-                
                 // 写入 memory（任务完全完成后）
                 await this.logger.sdkLog(`Task ${taskKey}: shouldSaveMemory=${task.shouldSaveMemory()}, processId=${processId}, memoryType=${task.getMemoryType()}`);
                 if (task.shouldSaveMemory() && processId) {

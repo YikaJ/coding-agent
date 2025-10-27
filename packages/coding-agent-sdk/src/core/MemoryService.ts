@@ -1,7 +1,8 @@
 import { promises as fs } from 'fs';
-import { join, dirname, resolve } from 'path';
+import { join, dirname } from 'path';
 import { MemoryContent } from './types.js';
 import { Logger } from './Logger.js';
+import { getSafeWorkingDir } from './utils.js';
 
 /**
  * Memory 服务 - 负责任务记忆的文件读写
@@ -12,7 +13,7 @@ export class MemoryService {
 
     constructor(memoryDir: string = '.coding-agent/memories', logger?: Logger) {
         // 使用绝对路径
-        this.memoryDir = resolve(process.cwd(), memoryDir);
+        this.memoryDir = getSafeWorkingDir(memoryDir);
         this.logger = logger || new Logger();
     }
 

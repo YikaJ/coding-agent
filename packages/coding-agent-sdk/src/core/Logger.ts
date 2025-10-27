@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs';
-import { join, resolve } from 'path';
+import { join } from 'path';
+import { getSafeWorkingDir } from './utils.js';
 
 /**
  * 文件日志器 - 用于调试 MCP 工具
@@ -15,7 +16,7 @@ export class Logger {
 
     constructor(logFile: string = '.coding-agent/debug.log', verbose?: boolean) {
         // 使用绝对路径
-        this.logFile = resolve(process.cwd(), logFile);
+        this.logFile = getSafeWorkingDir(logFile);
         
         // 优先级：构造函数参数 > 命令行参数 > 环境变量
         this.verbose = verbose !== undefined 

@@ -1,8 +1,9 @@
 import { promises as fs } from 'fs';
-import { join, resolve } from 'path';
+import { join } from 'path';
 import dayjs from 'dayjs';
 import { TaskSnapshot } from './types.js';
 import { Logger } from './Logger.js';
+import { getSafeWorkingDir } from './utils.js';
 
 /**
  * 快照服务 - 负责任务快照的保存和加载
@@ -12,7 +13,7 @@ export class SnapshotService {
     private logger: Logger;
 
     constructor(snapshotDir: string = '.coding-agent/snapshots', logger?: Logger) {
-        this.snapshotDir = resolve(process.cwd(), snapshotDir);
+        this.snapshotDir = getSafeWorkingDir(snapshotDir);
         this.logger = logger || new Logger();
     }
 
