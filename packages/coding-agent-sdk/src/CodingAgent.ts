@@ -26,7 +26,7 @@ export class CodingAgent {
         this.promptBuilder = new PromptBuilder();
         const validationService = new ValidationService();
         // Logger 会自动检测命令行参数 --verbose 和环境变量
-        this.logger = new Logger('.coding-agent/debug.log', options?.verbose);
+        this.logger = new Logger(this.name, options?.verbose);
         
         // 将 logger 传递给 TaskRepository
         this.taskRepository.setLogger(this.logger);
@@ -108,6 +108,7 @@ export class CodingAgent {
             // 首次 execute_task 时生成 processId
             if (input.action === ACTION_TYPE.EXECUTE_TASK && !this.currentProcessId) {
                 this.currentProcessId = `${Date.now()}`;
+                this.logger.setProcessId(this.currentProcessId);
                 this.logger.info(`New execution started, processId: ${this.currentProcessId}`);
                 await this.logger.sdkLog(`Generated new processId: ${this.currentProcessId}`);
             }
@@ -145,6 +146,7 @@ export class CodingAgent {
                     // 如果恢复成功，更新 currentProcessId
                     if (result.success) {
                         this.currentProcessId = input.processId;
+                        this.logger.setProcessId(input.processId);
                     }
                     break;
                     
