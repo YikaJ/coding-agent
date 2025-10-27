@@ -1,5 +1,11 @@
 ## Unreleased
 
+## 1.5.1
+
+### Patch Changes
+
+- feat: 优化日志/快照/记忆文件的产生地址,并加上文件生命周期管理机制
+
 ## 1.5.0
 
 ### Minor Changes
