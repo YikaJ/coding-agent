@@ -1,5 +1,11 @@
 ## Unreleased
 
+## 1.5.2
+
+### Patch Changes
+
+- feat: 补充完整日志内容
+
 ## 1.5.1
 
 ### Patch Changes
