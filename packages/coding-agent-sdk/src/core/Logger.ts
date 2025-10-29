@@ -154,5 +154,12 @@ export class Logger {
             // 文件不存在，忽略
         }
     }
+
+    /**
+     * 获取当前日志文件的绝对路径
+     */
+    getLogFilePath(): string {
+        return this.logFile;
+    }
 }
 

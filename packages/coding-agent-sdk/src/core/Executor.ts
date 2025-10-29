@@ -131,6 +131,7 @@ export class TaskExecutor {
 
             // 执行 action 函数（如果有的话）- 必须在构建 prompt 之前执行
             let actionResult: any = undefined;
+            let actionError: { message: string; stack?: string } | undefined;
             const action = task.getAction();
             await this.logger.sdkLog(`Task ${task.key}: checking action function, hasAction=${!!action}`);
             if (action) {
@@ -142,8 +143,28 @@ export class TaskExecutor {
                     // 保存 actionResult 到任务仓库
                     this.taskRepository.setTaskResult(task.key, actionResult, 'action');
                 } catch (error) {
-                    await this.logger.sdkLog(`Task ${task.key}: action execution failed: ${error instanceof Error ? error.message : String(error)}`);
-                    throw error;
+                    const errMsg = error instanceof Error ? error.message : String(error);
+                    const errStack = error instanceof Error ? error.stack : undefined;
+                    await this.logger.sdkLog(`Task ${task.key}: action execution failed: ${errMsg}`);
+                    // 严格阻断：将任务标记为 FAILED，并返回最小错误信息
+                    this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.FAILED);
+                    actionError = { message: errMsg, stack: errStack };
+                    const snapshotDir = this.snapshotService.getSnapshotDir();
+                    const suggestedSnapshot = processId ? `${this.toolName}_${processId}_inprogress.json` : null;
+                    return {
+                        success: false,
+                        data: {
+                            currentTask: task.key,
+                            actionError,
+                            logPath: this.logger.getLogFilePath(),
+                            snapshotDir,
+                            snapshotSuggestedFile: suggestedSnapshot,
+                            resumeHint: processId 
+                                ? `修复后可加载 ${snapshotDir}/${suggestedSnapshot}` 
+                                : '修复后可加载最新的 snapshot 文件'
+                        },
+                        error: errMsg
+                    };
                 }
                 
                 // 无论是否需要审批，都保持 RUNNING 状态，等待 submit_and_advance 来推进
@@ -191,6 +212,27 @@ export class TaskExecutor {
         const task = this.taskRepository.findByKey(taskKey);
         if (!task) {
             throw new Error(`Task not found: ${taskKey}`);
+        }
+
+        // 严格阻断：若任务处于 FAILED 状态，则禁止推进
+        const state = this.taskRepository.getTaskState(taskKey);
+        if (state && state.state === TaskStateEnum.FAILED) {
+            await this.logger.sdkLog(`Task ${taskKey}: submit_and_next blocked due to FAILED state`);
+            const snapshotDir = this.snapshotService.getSnapshotDir();
+            const suggestedSnapshot = processId ? `${this.toolName}_${processId}_inprogress.json` : null;
+            return {
+                success: false,
+                data: {
+                    currentTask: taskKey,
+                    logPath: this.logger.getLogFilePath(),
+                    snapshotDir,
+                    snapshotSuggestedFile: suggestedSnapshot,
+                    resumeHint: processId 
+                        ? `修复后可加载 ${snapshotDir}/${suggestedSnapshot}` 
+                        : '修复后可加载最新的 snapshot 文件'
+                },
+                error: `Task \"${taskKey}\" failed in action phase. Please inspect logs and re-run execute_task after fix.`
+            };
         }
 
         const validationResult = this.validationService.validate(task, result);

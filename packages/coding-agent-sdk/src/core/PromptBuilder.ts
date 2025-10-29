@@ -55,8 +55,8 @@ export class PromptBuilder {
      * @param actionResult action 函数的执行结果（如果有）
      * @returns 完整的执行提示词
      */
-    build(task: Task, expectedParams: Record<string, any>, actionResult?: any): string {
-        const guidance = this.createGuidance(task, actionResult);
+    build(task: Task, expectedParams: Record<string, any>, actionResult?: any, actionError?: { message: string; stack?: string }, logPath?: string): string {
+        const guidance = this.createGuidance(task, actionResult, actionError);
         
         // 选择模板
         let prompt = '';
@@ -66,6 +66,11 @@ export class PromptBuilder {
             prompt = this.buildWithApproval(task, guidance, expectedParams);
         } else {
             prompt = this.buildDefault(task, guidance, expectedParams);
+        }
+
+        // 当存在 actionError 时，在顶部追加错误信息区块
+        if (actionError) {
+            prompt = this.buildActionErrorSection(actionError, logPath) + '\n' + prompt;
         }
 
         // 添加 Memory Context（如果存在）
@@ -82,8 +87,8 @@ export class PromptBuilder {
      * @param actionResult action 函数的执行结果（如果有）
      * @returns 格式化的执行指引文本
      */
-    private createGuidance(task: Task, actionResult?: any): string {
-        const guidanceSteps = this.buildGuidanceSteps(task, actionResult);
+    private createGuidance(task: Task, actionResult?: any, actionError?: { message: string; stack?: string }): string {
+        const guidanceSteps = this.buildGuidanceSteps(task, actionResult, actionError);
         
         return [
             '# EXECUTION GUIDANCE:',
@@ -108,12 +113,15 @@ export class PromptBuilder {
      * @param actionResult action 函数的执行结果（如果有）
      * @returns 格式化的步骤列表，每个步骤都有序号
      */
-    private buildGuidanceSteps(task: Task, actionResult?: any): string[] {
+    private buildGuidanceSteps(task: Task, actionResult?: any, actionError?: { message: string; stack?: string }): string[] {
         const steps: string[] = [];
         let stepNumber = 1;
 
         // ===== Action 执行状态说明 =====
-        if (actionResult !== undefined) {
+        if (actionError !== undefined) {
+            steps.push(`${stepNumber++}. ❌ Action failed and the task has been marked as FAILED. Do NOT advance.`);
+            steps.push(`${stepNumber++}. Inspect the error details above and check logs, then fix and re-run action=execute_task.`);
+        } else if (actionResult !== undefined) {
             // action 已经执行完毕
             steps.push(`${stepNumber++}. ⚠️ IMPORTANT: The action function has been automatically executed. The instruction describes what was done, and actionResult contains the execution result.`);
             steps.push(`${stepNumber++}. Review the actionResult to understand what files/resources were created or modified`);
@@ -136,7 +144,10 @@ export class PromptBuilder {
 
         // ===== 提交和推进相关步骤 =====
         // 所有任务都必须调用 submit_and_next 来推进流程
-        if (task.isValidationRequired()) {
+        if (actionError !== undefined) {
+            // 失败状态下禁止推进
+            steps.push(`${stepNumber++}. DO NOT call submit_and_next while task is FAILED. Fix the issue and re-run execute_task.`);
+        } else if (task.isValidationRequired()) {
             // 有验证要求的任务
             steps.push(`${stepNumber++}. MUST call action=submit_and_next with your structured result`);
             steps.push(`${stepNumber++}. Your result must conform to the expected schema structure provided`);
@@ -160,6 +171,37 @@ export class PromptBuilder {
         }
 
         return steps;
+    }
+
+    /**
+     * 构建 Action 错误区块
+     */
+    private buildActionErrorSection(actionError: { message: string; stack?: string }, logPath?: string): string {
+        const lines: string[] = [];
+        lines.push('# ACTION ERROR');
+        lines.push('The action execution failed. Please fix the issue before proceeding.');
+        lines.push('');
+        lines.push('## Error Summary');
+        lines.push('```');
+        lines.push(actionError.message);
+        lines.push('```');
+        if (actionError.stack) {
+            lines.push('## Error Stack (optional)');
+            lines.push('```');
+            lines.push(actionError.stack);
+            lines.push('```');
+        }
+        if (logPath) {
+            lines.push('## Log File');
+            lines.push('```');
+            lines.push(logPath);
+            lines.push('```');
+        }
+        lines.push('');
+        lines.push('Next steps:');
+        lines.push('- Review the log file and fix the root cause');
+        lines.push('- Re-run with action=execute_task for this task');
+        return lines.join('\n');
     }
 
     /**
