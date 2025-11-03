@@ -1,5 +1,6 @@
 import z from "zod";
-import { TaskConfig, TaskStateEnum, MAX_NESTING_LEVEL, TaskSnapshot } from './types.js';
+import { TaskConfig, TaskStateEnum, MAX_NESTING_LEVEL, TaskSnapshot, InspectorEventType } from './types.js';
+import { InspectorClient } from './InspectorClient.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
@@ -343,14 +344,39 @@ export class TaskRepository {
     }
 
     // 状态管理方法
-    transitionTaskTo(taskKey: string, newState: TaskStateEnum): void {
+    transitionTaskTo(
+        taskKey: string, 
+        newState: TaskStateEnum,
+        inspectorClient?: InspectorClient,
+        processId?: string | null
+    ): void {
         const task = this.taskMap.get(taskKey);
         if (task) {
+            const oldState = task.getCurrentState().state;
             task.transitionTo(newState);
+            
+            // 发送状态变化事件
+            if (inspectorClient && inspectorClient.isEnabled() && processId && oldState !== newState) {
+                const expectedParams = this.getAllTaskResultsAsRecord();
+                inspectorClient.sendEvent(
+                    InspectorEventType.TASK_STATE_CHANGE,
+                    processId,
+                    {
+                        taskKey,
+                        oldState,
+                        newState,
+                        description: task.getDescription(expectedParams),
+                        metadata: task.getStateMetadata(),
+                        timestamp: Date.now(),
+                    }
+                ).catch(() => {
+                    // 静默失败
+                });
+            }
             
             // 子任务失败，父任务也失败
             if (newState === TaskStateEnum.FAILED && task.parent) {
-                this.transitionTaskTo(task.parent.key, TaskStateEnum.FAILED);
+                this.transitionTaskTo(task.parent.key, TaskStateEnum.FAILED, inspectorClient, processId);
             }
         }
     }

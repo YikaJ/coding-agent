@@ -8,10 +8,12 @@ export {
     ACTION_TYPE, 
     TaskStateEnum,
     MAX_NESTING_LEVEL,
+    InspectorEventType,
     type TaskConfig,
     type ActionInput,
     type MemoryContent,
-    type MemoryConfig
+    type MemoryConfig,
+    type InspectorEvent
 } from './core/types.js';
 
 // Core 能力 - 为未来扩展保留

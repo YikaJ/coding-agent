@@ -3,6 +3,8 @@ import { join } from 'path';
 import dayjs from 'dayjs';
 import { getSafeWorkingDir } from './utils.js';
 import { FileLifecycleManager } from './FileLifecycleManager.js';
+import { InspectorClient } from './InspectorClient.js';
+import { InspectorEventType } from './types.js';
 
 /**
  * 文件日志器 - 用于调试 MCP 工具
@@ -14,11 +16,19 @@ export class Logger {
     private logDir: string = '';
     private toolName?: string;
     private processId?: string;
+    private inspectorClient?: InspectorClient;
 
     constructor(toolName?: string, logDir: string = '.coding-agent/logs') {
         this.toolName = toolName;
         this.logDir = getSafeWorkingDir(logDir);
         this.updateLogFile();
+    }
+
+    /**
+     * 设置 InspectorClient
+     */
+    setInspectorClient(inspectorClient: InspectorClient): void {
+        this.inspectorClient = inspectorClient;
     }
 
     /**
@@ -113,6 +123,23 @@ export class Logger {
             
             // 追加日志
             await fs.appendFile(this.logFile, logLine, 'utf-8');
+            
+            // 发送日志事件到 Inspector
+            // 仅转发 TOOL 日志；SDK/INFO/ERROR 一律不转发，防止形成回路并降低噪音
+            const shouldForwardToInspector = tag === 'TOOL';
+            if (this.inspectorClient && this.inspectorClient.isEnabled() && this.processId && shouldForwardToInspector) {
+                this.inspectorClient.sendEvent(
+                    InspectorEventType.LOG,
+                    this.processId,
+                    {
+                        tag,
+                        message,
+                        timestamp: dayjs().tz('Asia/Shanghai').toISOString(),
+                    }
+                ).catch(() => {
+                    // 静默失败，不影响业务
+                });
+            }
             
             // 自动清理过期日志
             await this.cleanupExpiredLogs();

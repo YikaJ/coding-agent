@@ -101,3 +101,19 @@ export interface TaskSnapshot {
 
 // 常量定义
 export const MAX_NESTING_LEVEL = 5;  // 最大任务嵌套层级
+
+// Inspector 事件类型
+export enum InspectorEventType {
+  TASK_STATE_CHANGE = 'task_state_change',
+  LOG = 'log',
+  TASK_EXECUTION_EVENT = 'task_execution_event',
+}
+
+// Inspector 事件数据结构
+export interface InspectorEvent {
+  type: InspectorEventType;
+  toolName: string;
+  processId: string;
+  timestamp: number;
+  data: any;
+}

@@ -1,10 +1,11 @@
 import { Task, TaskRepository } from './Task.js';
 import { PromptBuilder } from './PromptBuilder.js';
-import { TaskStateEnum, ActionInput, TaskResult, ValidationResult, MemoryContent } from './types.js';
+import { TaskStateEnum, ActionInput, TaskResult, ValidationResult, MemoryContent, InspectorEventType } from './types.js';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import { MemoryService } from './MemoryService.js';
 import { Logger } from './Logger.js';
 import { SnapshotService } from './SnapshotService.js';
+import { InspectorClient } from './InspectorClient.js';
 import dayjs from 'dayjs'; // dayjs 插件已在 utils.ts 统一初始化
 
 /**
@@ -86,6 +87,7 @@ export class TaskExecutor {
     private snapshotService: SnapshotService;
     private logger: Logger;
     private toolName: string;
+    private inspectorClient?: InspectorClient;
 
     constructor(
         private validationService: ValidationService,
@@ -93,13 +95,15 @@ export class TaskExecutor {
         logger?: Logger,
         toolName?: string,
         memoryDir?: string,
-        snapshotDir?: string
+        snapshotDir?: string,
+        inspectorClient?: InspectorClient
     ) {
         this.promptBuilder = new PromptBuilder();
         this.logger = logger || new Logger();
         this.memoryService = new MemoryService(memoryDir, this.logger);
         this.snapshotService = new SnapshotService(snapshotDir, this.logger);
         this.toolName = toolName || 'unknown';
+        this.inspectorClient = inspectorClient;
     }
 
     async executeTask(taskKey?: string, processId?: string | null): Promise<TaskResult> {
@@ -114,7 +118,24 @@ export class TaskExecutor {
             }
 
             // 更新状态
-            this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.RUNNING);
+            this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.RUNNING, this.inspectorClient, processId);
+
+            // 发送任务执行开始事件
+            if (this.inspectorClient && this.inspectorClient.isEnabled() && processId) {
+                const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+                this.inspectorClient.sendEvent(
+                    InspectorEventType.TASK_EXECUTION_EVENT,
+                    processId,
+                    {
+                        event: 'task_started',
+                        taskKey: task.key,
+                        description: task.getDescription(expectedParams),
+                        timestamp: Date.now(),
+                    }
+                ).catch(() => {
+                    // 静默失败
+                });
+            }
 
             // 构建提示词和结果结构（传入之前任务的结果）
             const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
@@ -146,8 +167,29 @@ export class TaskExecutor {
                     const errMsg = error instanceof Error ? error.message : String(error);
                     const errStack = error instanceof Error ? error.stack : undefined;
                     await this.logger.sdkLog(`Task ${task.key}: action execution failed: ${errMsg}`);
+                    // 发送任务执行失败事件
+                    if (this.inspectorClient && this.inspectorClient.isEnabled() && processId) {
+                        const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+                        this.inspectorClient.sendEvent(
+                            InspectorEventType.TASK_EXECUTION_EVENT,
+                            processId,
+                            {
+                                event: 'task_failed',
+                                taskKey: task.key,
+                                description: task.getDescription(expectedParams),
+                                error: {
+                                    message: errMsg,
+                                    stack: errStack,
+                                },
+                                timestamp: Date.now(),
+                            }
+                        ).catch(() => {
+                            // 静默失败
+                        });
+                    }
+                    
                     // 严格阻断：将任务标记为 FAILED，并返回最小错误信息
-                    this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.FAILED);
+                    this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.FAILED, this.inspectorClient, processId);
                     actionError = { message: errMsg, stack: errStack };
                     const snapshotDir = this.snapshotService.getSnapshotDir();
                     const suggestedSnapshot = processId ? `${this.toolName}_${processId}_inprogress.json` : null;
@@ -241,8 +283,29 @@ export class TaskExecutor {
             // 存储验证结果到任务仓库
             this.taskRepository.setTaskResult(taskKey, validationResult.data, 'expected');
             
+            // 发送任务执行完成事件
+            if (this.inspectorClient && this.inspectorClient.isEnabled() && processId) {
+                const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+                const task = this.taskRepository.findByKey(taskKey);
+                this.inspectorClient.sendEvent(
+                    InspectorEventType.TASK_EXECUTION_EVENT,
+                    processId,
+                    {
+                        event: 'task_completed',
+                        taskKey,
+                        description: task?.getDescription(expectedParams),
+                        validation: {
+                            isValid: validationResult.isValid,
+                        },
+                        timestamp: Date.now(),
+                    }
+                ).catch(() => {
+                    // 静默失败
+                });
+            }
+            
             // 无论是否需要审批，都标记为完成（因为验证已经通过）
-            this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.COMPLETED);
+            this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.COMPLETED, this.inspectorClient, processId);
             
             // 如果不需要审批，额外执行 memory 写入
             if (!task.requiresApproval()) {

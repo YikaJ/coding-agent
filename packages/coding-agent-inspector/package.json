@@ -1,0 +1,39 @@
+{
+  "name": "@tencent/coding-agent-inspector",
+  "version": "0.1.0",
+  "description": "Coding Agent Inspector - 实时监控 MCP Server 执行状态",
+  "main": "dist/index.js",
+  "bin": {
+    "coding-agent-inspector": "bin/inspector.js"
+  },
+  "files": [
+    "dist",
+    "bin"
+  ],
+  "scripts": {
+    "dev": "tsup --watch",
+    "build": "tsup",
+    "start": "tsx src/index.ts",
+    "start:dist": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "keywords": [
+    "coding-agent",
+    "inspector",
+    "monitoring"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@tencent/coding-agent-sdk": "workspace:*",
+    "chalk": "^5.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.0",
+    "tsup": "^8.5.0",
+    "tsx": "^4.20.4",
+    "typescript": "^5.9.2"
+  }
+}
+

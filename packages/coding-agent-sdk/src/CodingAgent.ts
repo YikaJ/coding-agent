@@ -8,6 +8,7 @@ import { PromptBuilder } from './core/PromptBuilder.js';
 import { TaskExecutor, ValidationService } from './core/Executor.js';
 import { ACTION_TYPE, ActionInput, TaskConfig } from './core/types.js';
 import { Logger } from './core/Logger.js';
+import { InspectorClient } from './core/InspectorClient.js';
 
 /**
  * CodingAgent
@@ -21,6 +22,7 @@ export class CodingAgent {
     private promptBuilder: PromptBuilder;
     private currentProcessId: string | null = null;
     private logger: Logger;
+    private inspectorClient: InspectorClient;
 
     constructor(name: string, options?: { logDir?: string; memoryDir?: string; snapshotDir?: string }) {
         this.name = name;
@@ -29,8 +31,15 @@ export class CodingAgent {
         this.taskRepository = new TaskRepository();
         this.promptBuilder = new PromptBuilder();
         const validationService = new ValidationService();
+        
         // Logger 会自动写入日志
         this.logger = new Logger(this.name, options?.logDir);
+        
+        // 创建 InspectorClient（如果环境变量启用），传入 logger 用于记录连接状态
+        this.inspectorClient = new InspectorClient(this.name, this.logger);
+        
+        // 将 InspectorClient 传递给 Logger
+        this.logger.setInspectorClient(this.inspectorClient);
         
         // 将 logger 传递给 TaskRepository
         this.taskRepository.setLogger(this.logger);
@@ -41,7 +50,8 @@ export class CodingAgent {
             this.logger,
             this.name,
             options?.memoryDir,
-            options?.snapshotDir
+            options?.snapshotDir,
+            this.inspectorClient
         );
         
         // 立即生成 processId，确保日志文件名正确
