@@ -4,6 +4,10 @@ import z from "zod";
 export enum TaskStateEnum {
     PENDING = 'pending',
     RUNNING = 'running',
+    ACTION_EXECUTING = 'action_executing',  // Action 函数执行中
+    WAITING_SUBMIT = 'waiting_submit',      // 等待用户通过 MCP 提交 result
+    VALIDATING = 'validating',              // 正在校验用户提交的数据
+    WAITING_APPROVAL = 'waiting_approval',  // 需要人工审批，等待确认
     COMPLETED = 'completed',
     FAILED = 'failed',
 }
@@ -109,6 +113,7 @@ export enum InspectorEventType {
   TASK_STATE_CHANGE = 'task_state_change',
   LOG = 'log',
   TASK_EXECUTION_EVENT = 'task_execution_event',
+  TASK_IO_DATA = 'task_io_data',  // 任务 Input/Output 数据事件
 }
 
 // Inspector 事件数据结构

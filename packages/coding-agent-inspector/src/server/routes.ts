@@ -196,15 +196,30 @@ export class Routes {
    * 注意：将 tasks 从 Map 序列化为数组，避免前端出现 .map 不是函数的问题
    */
   private serializeTaskInfos(taskInfos: StoredTaskInfo[]) {
-    return taskInfos.map((info) => ({
-      toolName: info.toolName,
-      processId: info.processId,
-      tasks: Array.from(info.tasks.values()),
-      logs: info.logs,
-      events: info.events,
-      connected: info.connected ?? false,
-      connectedAt: info.connectedAt,
-    }));
+    const serialized = taskInfos.map((info) => {
+      const tasks = Array.from(info.tasks.values());
+      
+      // 检查是否有任务包含 ioData
+      const tasksWithIO = tasks.filter(t => t.ioData && Object.keys(t.ioData).length > 0);
+      if (tasksWithIO.length > 0) {
+        console.log(`[Routes] 📤 Serializing ${info.toolName}/${info.processId}: ${tasksWithIO.length} tasks have ioData`);
+        tasksWithIO.forEach(t => {
+          console.log(`[Routes]   - ${t.taskKey}: ioData keys = ${Object.keys(t.ioData!).join(', ')}`);
+        });
+      }
+      
+      return {
+        toolName: info.toolName,
+        processId: info.processId,
+        tasks,
+        logs: info.logs,
+        events: info.events,
+        connected: info.connected ?? false,
+        connectedAt: info.connectedAt,
+      };
+    });
+    
+    return serialized;
   }
 
   /**

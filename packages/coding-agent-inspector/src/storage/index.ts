@@ -49,6 +49,11 @@ export class Storage {
       case InspectorEventType.TASK_EXECUTION_EVENT:
         this.handleExecutionEvent(taskInfo, event);
         break;
+      case InspectorEventType.TASK_IO_DATA:
+        this.handleTaskIOData(taskInfo, event);
+        break;
+      default:
+        console.log(`Unknown event type: ${event.type}`);
     }
   }
 
@@ -107,14 +112,35 @@ export class Storage {
   private handleTaskStateChange(taskInfo: StoredTaskInfo, event: InspectorEvent): void {
     const { taskKey, newState, description, metadata } = event.data;
     
+    console.log(`[Storage] 🔄 TASK_STATE_CHANGE for ${taskKey}: ${newState}`);
+    
+    // 获取现有任务，保留 ioData、level、parentKey 等字段
+    const existingTask = taskInfo.tasks.get(taskKey);
+    
+    if (existingTask?.ioData) {
+      console.log(`[Storage]   - ⚠️ Existing task has ioData with keys: ${Object.keys(existingTask.ioData).join(', ')}`);
+    } else {
+      console.log(`[Storage]   - ℹ️ Existing task has NO ioData`);
+    }
+    
     const taskState: TaskStateInfo = {
       taskKey,
-      description: description || taskKey,
+      description: description || existingTask?.description || taskKey,
       state: newState,
       metadata: metadata || {},
+      // 保留现有的字段
+      level: existingTask?.level,
+      parentKey: existingTask?.parentKey,
+      ioData: existingTask?.ioData,  // 关键：保留 ioData
     };
 
     taskInfo.tasks.set(taskKey, taskState);
+    
+    if (taskState.ioData) {
+      console.log(`[Storage]   - ✅ After update, task STILL has ioData with keys: ${Object.keys(taskState.ioData).join(', ')}`);
+    } else {
+      console.log(`[Storage]   - ❌ After update, task LOST ioData!`);
+    }
   }
 
   /**
@@ -162,6 +188,51 @@ export class Storage {
     if (taskInfo.events.length > 500) {
       taskInfo.events = taskInfo.events.slice(-500);
     }
+  }
+
+  /**
+   * 处理任务 Input/Output 数据
+   */
+  private handleTaskIOData(taskInfo: StoredTaskInfo, event: InspectorEvent): void {
+    const { taskKey, input, actionResult, expectedResult } = event.data;
+    
+    console.log(`[Storage] 📥 TASK_IO_DATA received for ${taskKey}`);
+    console.log(`[Storage]   - hasInput: ${!!input}`);
+    console.log(`[Storage]   - hasActionResult: ${!!actionResult}`);
+    console.log(`[Storage]   - hasExpectedResult: ${!!expectedResult}`);
+    if (expectedResult) {
+      console.log(`[Storage]   - expectedResult keys: ${Object.keys(expectedResult).join(', ')}`);
+    }
+    
+    // 查找对应的任务
+    const task = taskInfo.tasks.get(taskKey);
+    if (!task) {
+      console.log(`[Storage] ❌ Task not found: ${taskKey}, cannot store IO data`);
+      return;
+    }
+    
+    console.log(`[Storage]   - task.ioData before: ${task.ioData ? 'exists' : 'null'}`);
+    
+    // 初始化 ioData 如果不存在
+    if (!task.ioData) {
+      task.ioData = {};
+    }
+    
+    // 更新 IO 数据
+    if (input !== undefined) {
+      task.ioData.input = input;
+      console.log(`[Storage]   - ✓ Stored input`);
+    }
+    if (actionResult !== undefined) {
+      task.ioData.actionResult = actionResult;
+      console.log(`[Storage]   - ✓ Stored actionResult`);
+    }
+    if (expectedResult !== undefined) {
+      task.ioData.expectedResult = expectedResult;
+      console.log(`[Storage]   - ✓ Stored expectedResult with keys: ${Object.keys(expectedResult).join(', ')}`);
+    }
+    
+    console.log(`[Storage] ✅ Task IO data updated for ${taskKey}, ioData now has: ${Object.keys(task.ioData).join(', ')}`);
   }
 
   /**

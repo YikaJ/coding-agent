@@ -19,13 +19,20 @@ export interface InspectorEvent {
 /**
  * 任务状态信息
  */
+export interface TaskIOData {
+  input?: Record<string, any>;  // expectedParams
+  actionResult?: any;
+  expectedResult?: any;
+}
+
 export interface TaskStateInfo {
   taskKey: string;
   description: string;
-  state: 'pending' | 'running' | 'completed' | 'failed';
+  state: 'pending' | 'running' | 'action_executing' | 'waiting_submit' | 'validating' | 'waiting_approval' | 'completed' | 'failed';
   metadata?: Record<string, any>;
   level?: number;  // 任务层级
   parentKey?: string | null;  // 父任务 key
+  ioData?: TaskIOData;  // Input/Output 数据
 }
 
 /**

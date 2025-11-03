@@ -155,6 +155,9 @@ export class CodingAgent {
      */
     async execute(input: ActionInput): Promise<string> {
         try {
+            // 记录 MCP 调用入参
+            await this.logger.log(`[MCP Request] ${JSON.stringify(input, null, 2)}`);
+            
             // processId 已在构造函数中生成，这里只需要记录
             await this.logger.sdkLog(`Executing action: ${input.action}, currentProcessId: ${this.currentProcessId}`);
 
@@ -206,7 +209,12 @@ export class CodingAgent {
                 }
             }
 
-            return JSON.stringify(result, null, 2);
+            const resultString = JSON.stringify(result, null, 2);
+            
+            // 记录 MCP 调用返回结果
+            await this.logger.log(`[MCP Response] ${resultString}`);
+            
+            return resultString;
 
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : String(error);
@@ -218,7 +226,13 @@ export class CodingAgent {
                 action: input.action,
                 timestamp: dayjs().tz('Asia/Shanghai').toISOString()
             };
-            return JSON.stringify(errorResult, null, 2);
+            
+            const errorResultString = JSON.stringify(errorResult, null, 2);
+            
+            // 记录错误返回结果
+            await this.logger.log(`[MCP Response - Error] ${errorResultString}`);
+            
+            return errorResultString;
         }
     }
 

@@ -1,4 +1,10 @@
-export type TaskState = 'pending' | 'running' | 'completed' | 'failed';
+export type TaskState = 'pending' | 'running' | 'action_executing' | 'waiting_submit' | 'validating' | 'waiting_approval' | 'completed' | 'failed';
+
+export interface TaskIOData {
+  input?: Record<string, any>;  // expectedParams
+  actionResult?: any;
+  expectedResult?: any;
+}
 
 export interface TaskInfo {
   taskKey: string;
@@ -7,6 +13,7 @@ export interface TaskInfo {
   metadata?: Record<string, any>;
   level?: number;  // 任务层级
   parentKey?: string | null;  // 父任务 key
+  ioData?: TaskIOData;  // Input/Output 数据
 }
 
 export interface LogEntry {

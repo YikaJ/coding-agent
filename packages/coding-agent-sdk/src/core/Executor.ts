@@ -108,6 +108,50 @@ export class TaskExecutor {
 
     async executeTask(taskKey?: string, processId?: string | null): Promise<TaskResult> {
         try {
+            // 在执行新任务前，检查是否有处于 waiting_approval 状态的任务
+            // 如果有，说明用户已批准，将其状态更新为 completed
+            const allTasks = this.taskRepository.findAll();
+            for (const t of allTasks) {
+                const state = this.taskRepository.getTaskState(t.key);
+                if (state && state.state === TaskStateEnum.WAITING_APPROVAL) {
+                    await this.logger.sdkLog(`[Approval] Auto-completing previously approved task: ${t.key}`);
+                    await this.logger.log(`[Approval Confirmed] ${t.key} - user approved, task completed`);
+                    
+                    // 更新状态为 completed
+                    this.taskRepository.transitionTaskTo(t.key, TaskStateEnum.COMPLETED, this.inspectorClient, processId);
+                    
+                    // 发送任务完成事件
+                    if (this.inspectorClient && this.inspectorClient.isEnabled() && processId) {
+                        const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+                        this.inspectorClient.sendEvent(
+                            InspectorEventType.TASK_EXECUTION_EVENT,
+                            processId,
+                            {
+                                event: 'task_completed',
+                                taskKey: t.key,
+                                description: t.getDescription(expectedParams),
+                                validation: {
+                                    isValid: true,
+                                },
+                                timestamp: Date.now(),
+                            }
+                        ).catch(() => {
+                            // 静默失败
+                        });
+                    }
+                    
+                    // 写入 memory（如果需要）
+                    if (t.shouldSaveMemory() && processId) {
+                        await this.logger.sdkLog(`Writing memory for approved task ${t.key}...`);
+                        const taskResult = this.taskRepository.getTaskResult(t.key);
+                        if (taskResult) {
+                            await this.writeTaskMemory(t, taskResult, processId);
+                            await this.logger.sdkLog(`Memory written successfully for approved task ${t.key}`);
+                        }
+                    }
+                }
+            }
+            
             // 获取任务
             const task = taskKey 
                 ? this.taskRepository.findByKey(taskKey)
@@ -117,12 +161,21 @@ export class TaskExecutor {
                 throw new Error(taskKey ? `Task not found: ${taskKey}` : 'No tasks available');
             }
 
+            // 构建提示词和结果结构（传入之前任务的结果）
+            const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+
+            // 检查是否有 action 函数，决定初始状态
+            const action = task.getAction();
+            const initialState = action ? TaskStateEnum.ACTION_EXECUTING : TaskStateEnum.WAITING_SUBMIT;
+            
             // 更新状态
-            this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.RUNNING, this.inspectorClient, processId);
+            this.taskRepository.transitionTaskTo(task.key, initialState, this.inspectorClient, processId);
+            
+            // 记录任务开始执行
+            await this.logger.log(`[Task Started] ${task.key} - ${task.getDescription(expectedParams)}`);
 
             // 发送任务执行开始事件
             if (this.inspectorClient && this.inspectorClient.isEnabled() && processId) {
-                const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
                 this.inspectorClient.sendEvent(
                     InspectorEventType.TASK_EXECUTION_EVENT,
                     processId,
@@ -135,10 +188,20 @@ export class TaskExecutor {
                 ).catch(() => {
                     // 静默失败
                 });
+                
+                // 发送 Input 数据事件
+                this.inspectorClient.sendEvent(
+                    InspectorEventType.TASK_IO_DATA,
+                    processId,
+                    {
+                        taskKey: task.key,
+                        input: expectedParams,
+                        timestamp: Date.now(),
+                    }
+                ).catch(() => {
+                    // 静默失败
+                });
             }
-
-            // 构建提示词和结果结构（传入之前任务的结果）
-            const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
 
             // 加载 memory
             const useMemoryKeys = task.getUseMemory(expectedParams);
@@ -153,16 +216,35 @@ export class TaskExecutor {
             // 执行 action 函数（如果有的话）- 必须在构建 prompt 之前执行
             let actionResult: any = undefined;
             let actionError: { message: string; stack?: string } | undefined;
-            const action = task.getAction();
             await this.logger.sdkLog(`Task ${task.key}: checking action function, hasAction=${!!action}`);
             if (action) {
                 await this.logger.sdkLog(`Task ${task.key}: executing action function...`);
+                await this.logger.log(`[Action Executing] ${task.key} - action function started`);
                 try {
                     actionResult = await task.executeAction(expectedParams);
                     await this.logger.sdkLog(`Task ${task.key}: action executed successfully, actionResult=${JSON.stringify(actionResult)}`);
+                    await this.logger.log(`[Action Completed] ${task.key} - action function finished successfully`);
                     
                     // 保存 actionResult 到任务仓库
                     this.taskRepository.setTaskResult(task.key, actionResult, 'action');
+                    
+                    // Action 执行完成，状态转为 WAITING_SUBMIT
+                    this.taskRepository.transitionTaskTo(task.key, TaskStateEnum.WAITING_SUBMIT, this.inspectorClient, processId);
+                    
+                    // 发送 actionResult 数据事件
+                    if (this.inspectorClient && this.inspectorClient.isEnabled() && processId) {
+                        this.inspectorClient.sendEvent(
+                            InspectorEventType.TASK_IO_DATA,
+                            processId,
+                            {
+                                taskKey: task.key,
+                                actionResult,
+                                timestamp: Date.now(),
+                            }
+                        ).catch(() => {
+                            // 静默失败
+                        });
+                    }
                 } catch (error) {
                     const errMsg = error instanceof Error ? error.message : String(error);
                     const errStack = error instanceof Error ? error.stack : undefined;
@@ -209,10 +291,10 @@ export class TaskExecutor {
                     };
                 }
                 
-                // 无论是否需要审批，都保持 RUNNING 状态，等待 submit_and_advance 来推进
-                await this.logger.sdkLog(`Task ${task.key}: action executed, keeping task in running state until submit_and_advance`);
+                // 保持 WAITING_SUBMIT 状态，等待 submit_and_next 来推进
+                await this.logger.sdkLog(`Task ${task.key}: action executed, task is in waiting_submit state until submit_and_next`);
             } else {
-                await this.logger.sdkLog(`Task ${task.key}: no action function configured`);
+                await this.logger.sdkLog(`Task ${task.key}: no action function configured, task is in waiting_submit state`);
             }
 
             // 构建 prompt（在 action 执行之后，这样可以在 prompt 中包含 actionResult）
@@ -277,23 +359,54 @@ export class TaskExecutor {
             };
         }
 
+        // 开始校验，状态转为 VALIDATING
+        this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.VALIDATING, this.inspectorClient, processId);
+        await this.logger.log(`[Validation Started] ${taskKey} - validating result`);
+
         const validationResult = this.validationService.validate(task, result);
 
         if (validationResult.isValid) {
             // 存储验证结果到任务仓库
             this.taskRepository.setTaskResult(taskKey, validationResult.data, 'expected');
             
-            // 发送任务执行完成事件
+            // 发送 expectedResult 数据事件
             if (this.inspectorClient && this.inspectorClient.isEnabled() && processId) {
+                await this.logger.sdkLog(`[Inspector] Sending TASK_IO_DATA for ${taskKey}, expectedResult keys: ${Object.keys(validationResult.data || {}).join(', ')}`);
+                this.inspectorClient.sendEvent(
+                    InspectorEventType.TASK_IO_DATA,
+                    processId,
+                    {
+                        taskKey,
+                        expectedResult: validationResult.data,
+                        timestamp: Date.now(),
+                    }
+                ).catch(() => {
+                    // 静默失败
+                });
+            }
+            
+            // 根据是否需要审批，设置不同的状态
+            const needsApproval = task.requiresApproval();
+            const nextState = needsApproval ? TaskStateEnum.WAITING_APPROVAL : TaskStateEnum.COMPLETED;
+            this.taskRepository.transitionTaskTo(taskKey, nextState, this.inspectorClient, processId);
+            
+            // 记录校验完成
+            if (needsApproval) {
+                await this.logger.log(`[Validation Passed] ${taskKey} - waiting for approval`);
+            } else {
+                await this.logger.log(`[Task Completed] ${taskKey} - validation passed, task completed`);
+            }
+            
+            // 发送任务执行完成事件（如果不需要审批）
+            if (!needsApproval && this.inspectorClient && this.inspectorClient.isEnabled() && processId) {
                 const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
-                const task = this.taskRepository.findByKey(taskKey);
                 this.inspectorClient.sendEvent(
                     InspectorEventType.TASK_EXECUTION_EVENT,
                     processId,
                     {
                         event: 'task_completed',
                         taskKey,
-                        description: task?.getDescription(expectedParams),
+                        description: task.getDescription(expectedParams),
                         validation: {
                             isValid: validationResult.isValid,
                         },
@@ -304,11 +417,8 @@ export class TaskExecutor {
                 });
             }
             
-            // 无论是否需要审批，都标记为完成（因为验证已经通过）
-            this.taskRepository.transitionTaskTo(taskKey, TaskStateEnum.COMPLETED, this.inspectorClient, processId);
-            
-            // 如果不需要审批，额外执行 memory 写入
-            if (!task.requiresApproval()) {
+            // 如果不需要审批，执行 memory 写入
+            if (!needsApproval) {
                 // 写入 memory（任务完全完成后）
                 await this.logger.sdkLog(`Task ${taskKey}: shouldSaveMemory=${task.shouldSaveMemory()}, processId=${processId}, memoryType=${task.getMemoryType()}`);
                 if (task.shouldSaveMemory() && processId) {
@@ -316,6 +426,9 @@ export class TaskExecutor {
                     await this.writeTaskMemory(task, validationResult.data, processId);
                     await this.logger.sdkLog(`Memory written successfully for task ${taskKey}`);
                 }
+            } else {
+                // 需要审批，在审批通过后才会真正标记为 COMPLETED
+                await this.logger.sdkLog(`Task ${taskKey}: validation passed, waiting for approval`);
             }
 
             // 保存快照（无论是否需要审批，只要验证通过就保存）

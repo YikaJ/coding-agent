@@ -211,15 +211,30 @@ export class WebSocketManager {
    * 将内部存储结构序列化为可通过 JSON 直出给前端 UI 的结构
    */
   private serializeTaskInfos(taskInfos: StoredTaskInfo[]) {
-    return taskInfos.map((info) => ({
-      toolName: info.toolName,
-      processId: info.processId,
-      tasks: Array.from(info.tasks.values()),
-      logs: info.logs,
-      events: info.events,
-      connected: info.connected ?? false,
-      connectedAt: info.connectedAt,
-    }));
+    const serialized = taskInfos.map((info) => {
+      const tasks = Array.from(info.tasks.values());
+      
+      // 检查是否有任务包含 ioData
+      const tasksWithIO = tasks.filter(t => t.ioData && Object.keys(t.ioData).length > 0);
+      if (tasksWithIO.length > 0) {
+        console.log(`[WebSocket] 📤 Serializing ${info.toolName}/${info.processId}: ${tasksWithIO.length} tasks have ioData`);
+        tasksWithIO.forEach(t => {
+          console.log(`[WebSocket]   - ${t.taskKey}: ioData keys = ${Object.keys(t.ioData!).join(', ')}`);
+        });
+      }
+      
+      return {
+        toolName: info.toolName,
+        processId: info.processId,
+        tasks,
+        logs: info.logs,
+        events: info.events,
+        connected: info.connected ?? false,
+        connectedAt: info.connectedAt,
+      };
+    });
+    
+    return serialized;
   }
 }
 
