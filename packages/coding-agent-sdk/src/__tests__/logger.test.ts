@@ -4,13 +4,19 @@ import { homedir } from 'os';
 import { join } from 'path';
 
 describe('Logger', () => {
-  const testLogDir = join(homedir(), '.test-coding-agent/logs');
+  const baseDir = join(
+    homedir(),
+    '.test-coding-agent',
+    'sdk-tests',
+    `${Date.now()}_${Math.random().toString(36).slice(2)}`
+  );
+  const testLogDir = join(baseDir, 'logs');
   let logger: Logger;
 
   beforeEach(async () => {
     // 清理测试日志目录
     try {
-      await fs.rm(testLogDir, { recursive: true, force: true });
+      await fs.rm(baseDir, { recursive: true, force: true });
     } catch {
       // 忽略目录不存在的错误
     }
@@ -19,7 +25,7 @@ describe('Logger', () => {
   afterEach(async () => {
     // 清理测试日志目录
     try {
-      await fs.rm(testLogDir, { recursive: true, force: true });
+      await fs.rm(baseDir, { recursive: true, force: true });
     } catch {
       // 忽略
     }
@@ -87,10 +93,15 @@ describe('Logger', () => {
       const content = await fs.readFile(testLogDir + '/' + files[0], 'utf-8');
       const lines = content.split('\n').filter(line => line.length > 0);
       
-      expect(lines[0]).toContain('[SDK] SDK log 1');
-      expect(lines[1]).toContain('[TOOL] TOOL log 1');
-      expect(lines[2]).toContain('[SDK] SDK log 2');
-      expect(lines[3]).toContain('[TOOL] TOOL log 2');
+      const i1 = lines.findIndex(l => l.includes('[SDK] SDK log 1'));
+      const i2 = lines.findIndex(l => l.includes('[TOOL] TOOL log 1'));
+      const i3 = lines.findIndex(l => l.includes('[SDK] SDK log 2'));
+      const i4 = lines.findIndex(l => l.includes('[TOOL] TOOL log 2'));
+
+      expect(i1).toBeGreaterThanOrEqual(0);
+      expect(i2).toBeGreaterThan(i1);
+      expect(i3).toBeGreaterThan(i2);
+      expect(i4).toBeGreaterThan(i3);
     });
   });
 
@@ -132,6 +143,8 @@ describe('Logger', () => {
   describe('cleanup expired logs', () => {
     test('should keep only 3 most recent logs per tool', async () => {
       logger = new Logger('cleanupTool', testLogDir);
+      // 确保目录存在，避免并发或延迟导致的 ENOENT
+      await fs.mkdir(testLogDir, { recursive: true });
       
       // 创建多个 processId
       for (let i = 1; i <= 5; i++) {

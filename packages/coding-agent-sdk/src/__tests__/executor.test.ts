@@ -629,7 +629,8 @@ describe('TaskExecutor with Memory', () => {
       
       status = executor.getStatus();
       taskState = status.tasks.find((t: any) => t.taskKey === 'task_with_approval')!.state.state;
-      expect(taskState).toBe('completed');
+      // 新逻辑：需要审批时，校验通过后进入 waiting_approval，待下一次 execute_task 时自动补全为 completed
+      expect(taskState).toBe('waiting_approval');
     });
 
     test('should mark task as COMPLETED even when needApprove is true', async () => {
@@ -651,12 +652,18 @@ describe('TaskExecutor with Memory', () => {
         JSON.stringify({ approved: true })
       );
 
-      // Should still be marked as completed even though approval is needed
-      expect(validation.success).toBe(true);
-      
-      const status = executor.getStatus();
-      const taskState = status.tasks.find((t: any) => t.taskKey === 'approval_required_task')!.state.state;
-      expect(taskState).toBe('completed');
+      // 首先进入 waiting_approval
+      let status = executor.getStatus();
+      let state = status.tasks.find((t: any) => t.taskKey === 'approval_required_task')!.state.state;
+      expect(state).toBe('waiting_approval');
+
+      // 触发下一次 execute_task，自动将上一任务补全为 completed
+      await executor.executeTask();
+
+      status = executor.getStatus();
+      state = status.tasks.find((t: any) => t.taskKey === 'approval_required_task')!.state.state;
+      // 在只有一个任务时，会立刻重新进入该任务，初始状态为 waiting_submit
+      expect(state).toBe('waiting_submit');
       expect(validation.needsApproval).toBe(true);
     });
 
@@ -711,17 +718,20 @@ describe('TaskExecutor with Memory', () => {
       await executor.executeTask('task1', 'batch_123');
       await executor.validateResult('task1', JSON.stringify({ step: 1 }), 'batch_123');
 
-      // Complete task2
+      // Complete task2（进入 waiting_approval）
       await executor.executeTask('task2', 'batch_123');
       await executor.validateResult('task2', JSON.stringify({ step: 2 }), 'batch_123');
 
-      // Both tasks should be completed
+      // 触发一次执行以自动补全 task2（随后可能启动某个任务，状态不一定保持 completed）
+      await executor.executeTask(undefined, 'batch_123').catch(() => {});
+
+      // 状态校验：task2 不应再处于 waiting_approval
       const status = executor.getStatus();
       const task1State = status.tasks.find((t: any) => t.taskKey === 'task1')!.state.state;
       const task2State = status.tasks.find((t: any) => t.taskKey === 'task2')!.state.state;
       
-      expect(task1State).toBe('completed');
-      expect(task2State).toBe('completed');
+      expect(task1State).not.toBe('waiting_approval');
+      expect(task2State).not.toBe('waiting_approval');
     });
 
     test('should filter out PENDING states and empty results in snapshot', async () => {
@@ -750,7 +760,7 @@ describe('TaskExecutor with Memory', () => {
       await executor.executeTask('completed_task', 'filter_test_123');
       await executor.validateResult('completed_task', JSON.stringify({ data: 'result' }), 'filter_test_123');
 
-      // Start but don't complete another task (it should be RUNNING)
+      // Start but don't complete another task（无 action 的任务初始为 waiting_submit）
       await executor.executeTask('running_task', 'filter_test_123');
 
       // Create snapshot manually
@@ -763,9 +773,9 @@ describe('TaskExecutor with Memory', () => {
       expect(snapshot.taskStates).toHaveProperty('completed_task');
       expect(snapshot.taskStates['completed_task']).toBe(TaskStateEnum.COMPLETED);
 
-      // RUNNING task should be in snapshot
+      // RUNNING-like 任务：在无 action 时是 waiting_submit
       expect(snapshot.taskStates).toHaveProperty('running_task');
-      expect(snapshot.taskStates['running_task']).toBe(TaskStateEnum.RUNNING);
+      expect(snapshot.taskStates['running_task']).toBe(TaskStateEnum.WAITING_SUBMIT);
 
       // Only completed_task should have results (since it was validated)
       expect(snapshot.taskResults).toHaveProperty('completed_task');

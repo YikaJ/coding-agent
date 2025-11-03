@@ -6,8 +6,14 @@ import { homedir } from 'os';
 import { Logger } from '../core/Logger.js';
 
 describe('MemoryService', () => {
-  const testMemoryDir = join(homedir(), '.test-coding-agent/memories');
-  const testLogDir = join(homedir(), '.test-coding-agent/logs');
+  const baseDir = join(
+    homedir(),
+    '.test-coding-agent',
+    'sdk-tests',
+    `${Date.now()}_${Math.random().toString(36).slice(2)}`
+  );
+  const testMemoryDir = join(baseDir, 'memories');
+  const testLogDir = join(baseDir, 'logs');
   let memoryService: MemoryService;
 
   beforeEach(() => {
@@ -18,8 +24,7 @@ describe('MemoryService', () => {
   afterEach(async () => {
     // 清理测试目录
     try {
-      await fs.rm(testMemoryDir, { recursive: true, force: true });
-      await fs.rm(testLogDir, { recursive: true, force: true });
+      await fs.rm(baseDir, { recursive: true, force: true });
     } catch (error) {
       // 忽略错误
     }
@@ -182,6 +187,9 @@ describe('MemoryService', () => {
       await memoryService.writeMemory(memory1, 'aaa');
       await memoryService.writeMemory(memory2, 'bbb');
 
+      // 等待文件系统稳定
+      await new Promise(resolve => setTimeout(resolve, 50));
+
       // 加载 aaa 的 memory
       const memoriesA = await memoryService.loadMemories(['task1'], 'aaa');
       expect(memoriesA.task1.result.runId).toBe('aaa');
@@ -195,7 +203,8 @@ describe('MemoryService', () => {
   describe('getMemoryDir', () => {
     test('should return configured memory directory as absolute path', () => {
       const dir = memoryService.getMemoryDir();
-      expect(dir).toContain('.test-coding-agent/memories');
+      expect(dir).toContain('.test-coding-agent');
+      expect(dir.endsWith('memories')).toBe(true);
       expect(dir.startsWith('/')).toBe(true); // 应该是绝对路径
     });
   });

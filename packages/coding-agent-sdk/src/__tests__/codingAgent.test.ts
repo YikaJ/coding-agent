@@ -4,9 +4,15 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { promises as fs } from 'fs';
 
-const testLogsDir = join(homedir(), '.test-coding-agent/logs');
-const testSnapshotsDir = join(homedir(), '.test-coding-agent/snapshots');
-const testMemoriesDir = join(homedir(), '.test-coding-agent/memories');
+const baseDir = join(
+  homedir(),
+  '.test-coding-agent',
+  'sdk-tests',
+  `${Date.now()}_${Math.random().toString(36).slice(2)}`
+);
+const testLogsDir = join(baseDir, 'logs');
+const testSnapshotsDir = join(baseDir, 'snapshots');
+const testMemoriesDir = join(baseDir, 'memories');
 
 // 创建测试用的 CodingAgent
 const createTestAgent = (name: string) => {
@@ -20,16 +26,14 @@ const createTestAgent = (name: string) => {
 beforeAll(async () => {
   // 清理测试目录
   try {
-    await fs.rm(testLogsDir, { recursive: true, force: true });
-    await fs.rm(testSnapshotsDir, { recursive: true, force: true });
-    await fs.rm(testMemoriesDir, { recursive: true, force: true });
+    await fs.rm(baseDir, { recursive: true, force: true });
   } catch {}
 });
 
 afterAll(async () => {
   // 最终清理
   try {
-    await fs.rm(join(homedir(), '.test-coding-agent'), { recursive: true, force: true });
+    await fs.rm(baseDir, { recursive: true, force: true });
   } catch {}
 });
 
@@ -174,7 +178,7 @@ describe('CodingAgent extra coverage', () => {
     expect(obj.validation.isValid).toBe(true);
   });
 
-  test('action with no approval: executeTask keeps running, submit_and_next completes', async () => {
+  test('action with no approval: executeTask sets waiting_submit, submit_and_next completes', async () => {
     const agent = createTestAgent('action_no_approval');
     agent.setTaskList([
       {
@@ -191,10 +195,10 @@ describe('CodingAgent extra coverage', () => {
     const executeObj = JSON.parse(executeResult);
     expect(executeObj.success).toBe(true);
     
-    // Check status - task should be running
+    // Check status - task should be waiting_submit
     const statusResult = await agent.execute({ action: ACTION_TYPE.GET_STATUS });
     const statusObj = JSON.parse(statusResult);
-    expect(statusObj.tasks.find((t: any) => t.taskKey === 'action_task').state.state).toBe('running');
+    expect(statusObj.tasks.find((t: any) => t.taskKey === 'action_task').state.state).toBe('waiting_submit');
 
     // Submit and next - should complete the task
     const submitResult = await agent.execute({ 

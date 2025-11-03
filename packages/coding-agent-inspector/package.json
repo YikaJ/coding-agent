@@ -20,7 +20,8 @@
     "preview": "cd ui && vite preview",
     "start": "tsx src/index.ts",
     "start:dist": "node dist/index.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest -c jest.config.js"
   },
   "keywords": [
     "coding-agent",
