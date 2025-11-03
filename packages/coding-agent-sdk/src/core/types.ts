@@ -104,6 +104,8 @@ export const MAX_NESTING_LEVEL = 5;  // 最大任务嵌套层级
 
 // Inspector 事件类型
 export enum InspectorEventType {
+  SDK_INIT = 'sdk_init',  // SDK 初始化事件
+  TASK_CHAIN_INIT = 'task_chain_init',  // 任务链路初始化事件
   TASK_STATE_CHANGE = 'task_state_change',
   LOG = 'log',
   TASK_EXECUTION_EVENT = 'task_execution_event',

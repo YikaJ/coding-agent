@@ -24,6 +24,8 @@ export interface TaskStateInfo {
   description: string;
   state: 'pending' | 'running' | 'completed' | 'failed';
   metadata?: Record<string, any>;
+  level?: number;  // 任务层级
+  parentKey?: string | null;  // 父任务 key
 }
 
 /**
@@ -36,6 +38,8 @@ export interface StoredTaskInfo {
   logs: LogEntry[];
   events: ExecutionEvent[];
   lastUpdated: number;
+  connected?: boolean; // WebSocket 连接状态
+  connectedAt?: number; // 连接时间戳
 }
 
 /**

@@ -8,11 +8,16 @@
   },
   "files": [
     "dist",
-    "bin"
+    "bin",
+    "ui/dist"
   ],
   "scripts": {
-    "dev": "tsup --watch",
-    "build": "tsup",
+    "dev": "concurrently -n \"server,ui\" -c \"blue,yellow\" \"pnpm run dev:server\" \"pnpm run dev:ui\"",
+    "dev:server": "tsx src/index.ts",
+    "dev:ui": "cd ui && vite",
+    "build": "pnpm run build:ui && tsup",
+    "build:ui": "cd ui && vite build",
+    "preview": "cd ui && vite preview",
     "start": "tsx src/index.ts",
     "start:dist": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit"
@@ -27,13 +32,23 @@
   "type": "module",
   "dependencies": {
     "@tencent/coding-agent-sdk": "workspace:*",
-    "chalk": "^5.3.0"
+    "ws": "^8.18.3"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.1",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.2.1",
+    "postcss": "^8.4.47",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^3.4.14",
     "tsup": "^8.5.0",
     "tsx": "^4.20.4",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vite": "^5.4.10"
   }
 }
-

@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import { TaskRepository } from './core/Task.js';
 import { PromptBuilder } from './core/PromptBuilder.js';
 import { TaskExecutor, ValidationService } from './core/Executor.js';
-import { ACTION_TYPE, ActionInput, TaskConfig } from './core/types.js';
+import { ACTION_TYPE, ActionInput, TaskConfig, InspectorEventType } from './core/types.js';
 import { Logger } from './core/Logger.js';
 import { InspectorClient } from './core/InspectorClient.js';
 
@@ -58,6 +58,11 @@ export class CodingAgent {
         this.currentProcessId = generateProcessId();
         this.logger.setProcessId(this.currentProcessId);
         
+        // 发送 SDK 初始化事件到 Inspector
+        this.inspectorClient.sendInitEvent(this.currentProcessId).catch(() => {
+            // 静默失败，不影响业务
+        });
+        
         // 启动日志
         this.logger.info(`CodingAgent "${name}" initialized`);
     }
@@ -76,6 +81,32 @@ export class CodingAgent {
     setTaskList(taskConfigs: TaskConfig[]): this {
         try {
             this.taskRepository.saveAll(taskConfigs);
+            
+            // 发送任务链路初始化事件到 Inspector
+            if (this.currentProcessId && this.inspectorClient.isEnabled()) {
+                const allTasks = this.taskRepository.findAll();
+                const expectedParams = this.taskRepository.getAllTaskResultsAsRecord();
+                
+                const taskChain = allTasks.map(task => ({
+                    key: task.key,
+                    description: task.getDescription(expectedParams),
+                    parentKey: task.parent?.key || null,
+                    level: task.level,
+                    state: task.getCurrentState().state,
+                }));
+                
+                this.inspectorClient.sendEvent(
+                    InspectorEventType.TASK_CHAIN_INIT,
+                    this.currentProcessId,
+                    {
+                        tasks: taskChain,
+                        totalCount: allTasks.length,
+                    }
+                ).catch(() => {
+                    // 静默失败，不影响业务
+                });
+            }
+            
             return this;
         } catch (error) {
             // 记录错误并重新抛出

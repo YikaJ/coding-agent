@@ -6,16 +6,23 @@ import { Logger } from './Logger.js';
  * 
  * 功能：
  * - 检查环境变量 CODING_AGENT_INSPECTOR
- * - 异步 HTTP 客户端，向 http://localhost:9977 发送数据
+ * - 使用 WebSocket 双向通信，向 ws://localhost:9977 发送数据
  * - 静默失败，不阻塞业务执行
+ * - 自动重连，保证可靠性
  */
 export class InspectorClient {
-    private readonly inspectorUrl: string = 'http://localhost:9977';
+    private readonly inspectorUrl: string = 'ws://localhost:9977';
     private readonly enabled: boolean;
     private readonly toolName: string;
     private logger?: Logger;
-    private healthCheckPerformed: boolean = false;
-    private lastHealthCheckResult: boolean | null = null;
+    private ws?: WebSocket;
+    private isConnecting: boolean = false;
+    private reconnectAttempts: number = 0;
+    private maxReconnectAttempts: number = 5;
+    private reconnectDelay: number = 1000; // 初始 1 秒
+    private maxReconnectDelay: number = 30000; // 最大 30 秒
+    private reconnectTimer?: NodeJS.Timeout;
+    private eventQueue: Array<{ eventType: InspectorEventType; processId: string; data: any }> = [];
 
     constructor(toolName: string, logger?: Logger) {
         this.toolName = toolName;
@@ -25,12 +32,18 @@ export class InspectorClient {
         const envValue = process.env.CODING_AGENT_INSPECTOR;
         this.enabled = envValue === 'true';
         
+        // 如果启用，建立 WebSocket 连接
+        if (this.enabled) {
+            this.connect();
+        }
+        
         // 记录环境变量状态
         if (this.logger) {
             this.logger.sdkLog(
                 `InspectorClient initialized: enabled=${this.enabled}, ` +
                 `CODING_AGENT_INSPECTOR="${envValue || 'not set'}", ` +
-                `inspectorUrl=${this.inspectorUrl}`
+                `inspectorUrl=${this.inspectorUrl}, ` +
+                `protocol=WebSocket`
             ).catch(() => {
                 // 静默失败
             });
@@ -42,6 +55,135 @@ export class InspectorClient {
      */
     isEnabled(): boolean {
         return this.enabled;
+    }
+
+    /**
+     * 发送 SDK 初始化事件
+     * 应该在 processId 生成后立即调用
+     */
+    async sendInitEvent(processId: string): Promise<void> {
+        if (!this.enabled) {
+            return;
+        }
+
+        await this.sendEvent(
+            InspectorEventType.SDK_INIT,
+            processId,
+            {
+                toolName: this.toolName,
+                timestamp: Date.now(),
+            }
+        );
+
+        if (this.logger) {
+            this.logger.sdkLog(
+                `InspectorClient: ✓ Sent SDK_INIT event (processId=${processId})`
+            ).catch(() => {});
+        }
+    }
+
+    /**
+     * 建立 WebSocket 连接
+     */
+    private connect(): void {
+        if (this.isConnecting || (this.ws && this.ws.readyState === WebSocket.OPEN)) {
+            return;
+        }
+
+        this.isConnecting = true;
+
+        try {
+            const ws = new WebSocket(this.inspectorUrl);
+            
+            ws.onopen = () => {
+                this.isConnecting = false;
+                this.reconnectAttempts = 0;
+                this.reconnectDelay = 1000;
+                
+                if (this.logger) {
+                    this.logger.sdkLog(`InspectorClient: ✓ WebSocket connected to ${this.inspectorUrl}`).catch(() => {});
+                }
+
+                // 发送队列中的事件
+                this.flushEventQueue();
+            };
+
+            ws.onclose = () => {
+                this.isConnecting = false;
+                this.ws = undefined;
+
+                if (this.logger) {
+                    this.logger.sdkLog(`InspectorClient: WebSocket closed`).catch(() => {});
+                }
+
+                // 尝试重连
+                if (this.enabled && this.reconnectAttempts < this.maxReconnectAttempts) {
+                    this.scheduleReconnect();
+                } else if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+                    if (this.logger) {
+                        this.logger.sdkLog(`InspectorClient: Max reconnect attempts reached, giving up`).catch(() => {});
+                    }
+                }
+            };
+
+            ws.onerror = (error) => {
+                this.isConnecting = false;
+                if (this.logger) {
+                    this.logger.sdkLog(`InspectorClient: WebSocket error: ${error}`).catch(() => {});
+                }
+            };
+
+            ws.onmessage = (event) => {
+                // 可以在这里处理服务器发送的消息（如果有需要）
+                if (this.logger) {
+                    this.logger.sdkLog(`InspectorClient: Received message: ${event.data}`).catch(() => {});
+                }
+            };
+
+            this.ws = ws;
+        } catch (error) {
+            this.isConnecting = false;
+            if (this.logger) {
+                const errorMessage = error instanceof Error ? error.message : String(error);
+                this.logger.sdkLog(`InspectorClient: Failed to create WebSocket: ${errorMessage}`).catch(() => {});
+            }
+            this.scheduleReconnect();
+        }
+    }
+
+    /**
+     * 安排重连
+     */
+    private scheduleReconnect(): void {
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+        }
+
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectAttempts++;
+            if (this.logger) {
+                this.logger.sdkLog(`InspectorClient: Reconnecting (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})...`).catch(() => {});
+            }
+            this.connect();
+            // 指数退避
+            this.reconnectDelay = Math.min(this.reconnectDelay * 2, this.maxReconnectDelay);
+        }, this.reconnectDelay);
+    }
+
+    /**
+     * 发送队列中的事件
+     */
+    private flushEventQueue(): void {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+            return;
+        }
+
+        while (this.eventQueue.length > 0) {
+            const event = this.eventQueue.shift();
+            if (event) {
+                this.sendEventSync(event.eventType, event.processId, event.data);
+            }
+        }
     }
 
     /**
@@ -61,66 +203,44 @@ export class InspectorClient {
             return;
         }
 
-        // 首次发送事件时执行健康检查
-        if (!this.healthCheckPerformed) {
-            await this.performInitialHealthCheck();
-        }
-
-        // 记录开始发送事件
-        if (this.logger) {
-            this.logger.sdkLog(
-                `InspectorClient: Attempting to send event ${eventType} to ${this.inspectorUrl}/events (processId=${processId})`
-            ).catch(() => {
-                // 静默失败
-            });
-        }
-
-        // 异步发送，不阻塞业务
-        this.sendEventAsync(eventType, processId, data).catch((error) => {
-            // 记录错误但不抛出
-            if (this.logger) {
-                this.logger.sdkLog(
-                    `InspectorClient: Failed to send event ${eventType}: ${error instanceof Error ? error.message : String(error)}`
-                ).catch(() => {
-                    // 静默失败
-                });
+        // 如果 WebSocket 未连接，将事件加入队列
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+            if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+                // 超过最大重连次数，丢弃事件
+                if (this.logger) {
+                    this.logger.sdkLog(
+                        `InspectorClient: Dropping event ${eventType} - max reconnect attempts reached`
+                    ).catch(() => {});
+                }
+                return;
             }
-        });
+            
+            // 加入队列等待连接
+            this.eventQueue.push({ eventType, processId, data });
+            
+            // 如果未连接，尝试连接
+            if (!this.isConnecting && (!this.ws || this.ws.readyState === WebSocket.CLOSED)) {
+                this.connect();
+            }
+            return;
+        }
+
+        // 直接发送
+        this.sendEventSync(eventType, processId, data);
     }
 
     /**
-     * 执行初始健康检查
+     * 同步发送事件（内部方法）
      */
-    private async performInitialHealthCheck(): Promise<void> {
-        this.healthCheckPerformed = true;
-        
-        if (this.logger) {
-            this.logger.sdkLog(`InspectorClient: Performing initial health check on ${this.inspectorUrl}/health`).catch(() => {});
-        }
-
-        const result = await this.healthCheck();
-        this.lastHealthCheckResult = result;
-
-        if (this.logger) {
-            if (result) {
-                this.logger.sdkLog(`InspectorClient: ✓ Health check passed - Inspector Server is available`).catch(() => {});
-            } else {
-                this.logger.sdkLog(
-                    `InspectorClient: ✗ Health check failed - Inspector Server may not be running. ` +
-                    `Events will be sent but may fail silently.`
-                ).catch(() => {});
-            }
-        }
-    }
-
-    /**
-     * 异步发送事件（内部方法）
-     */
-    private async sendEventAsync(
+    private sendEventSync(
         eventType: InspectorEventType,
         processId: string,
         data: any
-    ): Promise<void> {
+    ): void {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+            return;
+        }
+
         try {
             const event: InspectorEvent = {
                 type: eventType,
@@ -130,63 +250,46 @@ export class InspectorClient {
                 data,
             };
 
-            // 使用 fetch API 发送 POST 请求
-            const response = await fetch(`${this.inspectorUrl}/events`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(event),
-            });
+            this.ws.send(JSON.stringify(event));
 
-            // 检查响应状态
-            if (response.ok) {
-                if (this.logger) {
-                    this.logger.sdkLog(
-                        `InspectorClient: ✓ Successfully sent event ${eventType} (status=${response.status})`
-                    ).catch(() => {});
-                }
-            } else {
-                // 记录错误但继续执行
-                const errorText = await response.text().catch(() => response.statusText);
-                if (this.logger) {
-                    this.logger.sdkLog(
-                        `InspectorClient: ✗ Failed to send event ${eventType}: HTTP ${response.status} ${errorText}`
-                    ).catch(() => {});
-                }
+            if (this.logger) {
+                this.logger.sdkLog(
+                    `InspectorClient: ✓ Successfully sent event ${eventType} via WebSocket (processId=${processId})`
+                ).catch(() => {});
             }
         } catch (error) {
-            // 网络错误等异常
             const errorMessage = error instanceof Error ? error.message : String(error);
             if (this.logger) {
                 this.logger.sdkLog(
-                    `InspectorClient: ✗ Network error sending event ${eventType}: ${errorMessage}`
+                    `InspectorClient: ✗ Failed to send event ${eventType}: ${errorMessage}`
                 ).catch(() => {});
             }
         }
     }
 
     /**
-     * 健康检查（可选，用于启动时检查 Inspector 是否可用）
+     * 健康检查
      */
     async healthCheck(): Promise<boolean> {
         if (!this.enabled) {
             return false;
         }
 
-        try {
-            const response = await fetch(`${this.inspectorUrl}/health`, {
-                method: 'GET',
-                signal: AbortSignal.timeout(1000), // 1秒超时
-            });
-            const result = response.ok;
-            return result;
-        } catch (error) {
-            if (this.logger) {
-                const errorMessage = error instanceof Error ? error.message : String(error);
-                this.logger.sdkLog(`InspectorClient: Health check error: ${errorMessage}`).catch(() => {});
-            }
-            return false;
+        // WebSocket 模式下，检查连接状态即可
+        return this.ws !== undefined && this.ws.readyState === WebSocket.OPEN;
+    }
+
+    /**
+     * 关闭连接
+     */
+    close(): void {
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+        }
+        
+        if (this.ws) {
+            this.ws.close();
+            this.ws = undefined;
         }
     }
 }

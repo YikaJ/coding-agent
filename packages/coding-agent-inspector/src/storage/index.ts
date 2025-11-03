@@ -1,4 +1,4 @@
-import { StoredTaskInfo, TaskStateInfo, LogEntry, ExecutionEvent, InspectorEvent, InspectorEventType } from './types.js';
+import { StoredTaskInfo, TaskStateInfo, LogEntry, ExecutionEvent, InspectorEvent, InspectorEventType } from '../types/index.js';
 
 /**
  * 数据存储 - 内存存储所有监控数据
@@ -19,6 +19,7 @@ export class Storage {
         logs: [],
         events: [],
         lastUpdated: Date.now(),
+        connected: false,
       });
     }
     return this.data.get(key)!;
@@ -30,8 +31,15 @@ export class Storage {
   handleEvent(event: InspectorEvent): void {
     const taskInfo = this.getOrCreateTaskInfo(event.toolName, event.processId);
     taskInfo.lastUpdated = Date.now();
+    taskInfo.connected = true; // 收到事件说明连接正常
 
     switch (event.type) {
+      case InspectorEventType.SDK_INIT:
+        this.handleSdkInit(taskInfo, event);
+        break;
+      case InspectorEventType.TASK_CHAIN_INIT:
+        this.handleTaskChainInit(taskInfo, event);
+        break;
       case InspectorEventType.TASK_STATE_CHANGE:
         this.handleTaskStateChange(taskInfo, event);
         break;
@@ -41,6 +49,55 @@ export class Storage {
       case InspectorEventType.TASK_EXECUTION_EVENT:
         this.handleExecutionEvent(taskInfo, event);
         break;
+    }
+  }
+
+  /**
+   * 更新连接状态
+   * 断开连接时立即删除（最小可用原则）
+   */
+  updateConnectionStatus(toolName: string, processId: string, connected: boolean): void {
+    const key = `${toolName}_${processId}`;
+    const taskInfo = this.data.get(key);
+    if (taskInfo) {
+      if (connected) {
+        taskInfo.connected = connected;
+      } else {
+        // 断开连接立即删除，不保留历史
+        console.log(`[Storage] Removing disconnected instance: ${key}`);
+        this.data.delete(key);
+      }
+    }
+  }
+
+  /**
+   * 处理 SDK 初始化事件
+   */
+  private handleSdkInit(taskInfo: StoredTaskInfo, event: InspectorEvent): void {
+    // 记录连接时间
+    taskInfo.connectedAt = event.data.timestamp || event.timestamp;
+    console.log(`SDK initialized: ${event.toolName} (processId: ${event.processId})`);
+  }
+
+  /**
+   * 处理任务链路初始化事件
+   */
+  private handleTaskChainInit(taskInfo: StoredTaskInfo, event: InspectorEvent): void {
+    const { tasks = [], totalCount = 0 } = event.data;
+    
+    console.log(`Task chain initialized: ${totalCount} tasks for ${event.toolName} (processId: ${event.processId})`);
+    
+    // 初始化所有任务为 pending 状态
+    for (const task of tasks) {
+      const taskState: TaskStateInfo = {
+        taskKey: task.key,
+        description: task.description,
+        state: task.state || 'pending',
+        level: task.level,
+        parentKey: task.parentKey,
+        metadata: {},
+      };
+      taskInfo.tasks.set(task.key, taskState);
     }
   }
 
@@ -123,12 +180,17 @@ export class Storage {
   }
 
   /**
-   * 清理过期的任务信息（超过 1 小时未更新）
+   * 清理过期的任务信息
+   * - 超过 1 小时未更新的实例（兜底清理）
    */
   cleanup(): void {
-    const oneHourAgo = Date.now() - 60 * 60 * 1000;
+    const now = Date.now();
+    const oneHourAgo = now - 60 * 60 * 1000;
+    
     for (const [key, info] of this.data.entries()) {
+      // 清理：超过 1 小时未更新（兜底）
       if (info.lastUpdated < oneHourAgo) {
+        console.log(`[Storage] Cleanup: Removing stale instance ${key}`);
         this.data.delete(key);
       }
     }
