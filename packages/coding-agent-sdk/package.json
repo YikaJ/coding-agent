@@ -1,5 +1,5 @@
 {
-  "name": "@tencent/coding-agent-sdk",
+  "name": "coding-agent-sdk",
   "version": "1.5.2",
   "description": "Coding Agent SDK - 编排/契约层框架",
   "main": "dist/index.cjs",

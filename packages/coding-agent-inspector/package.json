@@ -1,5 +1,5 @@
 {
-  "name": "@tencent/coding-agent-inspector",
+  "name": "coding-agent-inspector",
   "version": "0.1.0",
   "description": "Coding Agent Inspector - 实时监控 MCP Server 执行状态",
   "main": "dist/index.js",

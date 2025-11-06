@@ -1,6 +1,6 @@
 {
-  "name": "@tencent/ssv-fe-mcp-workspace",
-  "description": "SSV 前端 Coding MCP 工作空间",
+  "name": "coding-agent-workspace",
+  "description": "MCP Servers - 基于 CodingAgent SDK 的 MCP 编排/契约层项目",
   "private": true,
   "scripts": {
     "build": "pnpm -r build",
@@ -12,9 +12,7 @@
     "version:check": "changeset status",
     "version:create": "changeset",
     "version:update": "changeset version",
-    "release": "pnpm build",
-    "publish:coding": "pnpm changeset publish --registry https://tencent-ssv-npm.pkg.coding.net/techinfra/npm_private/",
-    "publish:tencent": "pnpm changeset publish --registry https://mirrors.tencent.com/npm/"
+    "release": "pnpm build"
   },
   "keywords": [],
   "author": "",

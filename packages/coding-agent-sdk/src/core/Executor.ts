@@ -277,6 +277,7 @@ export class TaskExecutor {
                     const suggestedSnapshot = processId ? `${this.toolName}_${processId}_inprogress.json` : null;
                     return {
                         success: false,
+                        processId: processId || undefined,
                         data: {
                             currentTask: task.key,
                             actionError,
@@ -321,12 +322,14 @@ export class TaskExecutor {
             }
             return {
                 success: true,
+                processId: processId || undefined,
                 data: finalData
             };
 
         } catch (error) {
             return {
                 success: false,
+                processId: processId || undefined,
                 error: error instanceof Error ? error.message : String(error)
             };
         }
@@ -346,6 +349,7 @@ export class TaskExecutor {
             const suggestedSnapshot = processId ? `${this.toolName}_${processId}_inprogress.json` : null;
             return {
                 success: false,
+                processId: processId || undefined,
                 data: {
                     currentTask: taskKey,
                     logPath: this.logger.getLogFilePath(),
@@ -455,6 +459,7 @@ export class TaskExecutor {
             
             return {
                 success: true,
+                processId: processId || undefined,
                 currentTask: taskKey,
                 validation: validationResult,
                 nextTask: nextTask ? { 
@@ -466,6 +471,7 @@ export class TaskExecutor {
         } else {
             return {
                 success: false,
+                processId: processId || undefined,
                 currentTask: taskKey,
                 validation: validationResult,
                 errors: validationResult.errors

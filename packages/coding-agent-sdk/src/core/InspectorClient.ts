@@ -135,9 +135,7 @@ export class InspectorClient {
 
             ws.onmessage = (event) => {
                 // 可以在这里处理服务器发送的消息（如果有需要）
-                if (this.logger) {
-                    this.logger.sdkLog(`InspectorClient: Received message: ${event.data}`).catch(() => {});
-                }
+                // 为避免与后续 TOOL MCP RESPONSE 冗余，这里不落具体消息日志。
             };
 
             this.ws = ws;

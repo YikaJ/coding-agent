@@ -94,7 +94,7 @@ export default (server: McpServer) => {
                 instruction: `
                 1. 安装 SDK 依赖：
                 2) 修改 @tencent/coding-agent-sdk 的版本为 latest 版本
-                3) 安装所有依赖 npm install --registry https://mirrors.tencent.com/npm/
+                3) 安装所有依赖：npm install（或 pnpm install）
                 `,
                 needApprove: false,
                 expected: z.object({

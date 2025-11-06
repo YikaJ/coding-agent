@@ -7,7 +7,7 @@
 在终端 1 中：
 
 ```bash
-cd /Users/yikazhu/code/ssv/mcp-servers
+cd <project-root>
 pnpm inspector
 ```
 
@@ -30,7 +30,7 @@ Inspector 会在 http://localhost:9977 启动，你会看到：
 在终端 2 中：
 
 ```bash
-cd /Users/yikazhu/code/ssv/mcp-servers
+cd <project-root>
 CODING_AGENT_INSPECTOR=true pnpm dev:mcp
 ```
 

@@ -54,6 +54,8 @@ export interface TaskResult {
     success: boolean;
     data?: any;
     error?: string;
+    // 当前工作流进程 ID（可选，便于调用方关联日志/快照/Inspector）
+    processId?: string;
 }
 
 // 验证结果

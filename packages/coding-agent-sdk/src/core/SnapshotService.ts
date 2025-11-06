@@ -185,11 +185,9 @@ export class SnapshotService {
             const sanitizedName = this.sanitizeToolName(toolName);
             const lifecycleManager = new FileLifecycleManager(this.logger);
             
-            // 只清理已完成的快照（不含 _inprogress）
-            const filePattern = `${sanitizedName}_`;
-            
-            // 清理配置: 3天过期，最少保留3个，排除 inprogress 文件
-            await lifecycleManager.cleanup(this.snapshotDir, filePattern, {
+            // 统一清理策略：对所有快照（包含 _inprogress 与已完成）
+            // 3 天过期、至少保留 3 个（按创建时间保留最新的 3 个）
+            await lifecycleManager.cleanup(this.snapshotDir, `${sanitizedName}_`, {
                 retentionDays: 3,
                 minKeepCount: 3
             });
